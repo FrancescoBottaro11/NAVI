@@ -18,6 +18,8 @@ SQRT5 = np.sqrt(5.0)
 # Priors on the hyperparameters, log scale: (mean, deviation). Inputs in [0, 1], outputs normalised.
 PRIOR_LENGTH = (np.log(0.6), 0.6)
 PRIOR_SIGNAL = (0.0, 1.0)
+# Smallest standard deviation, as a share of the expected drift from physics, while there are fewer than 2d+3 points
+VARIANCE_FLOOR = 0.25
 
 
 def _distances(a: np.ndarray, b: np.ndarray, lengths: np.ndarray) -> np.ndarray:
@@ -45,6 +47,7 @@ class GaussianProcess:
         self.x = np.empty((0, dimensions))
         self.r = np.empty(0)
         self._cho = None
+        self._ensemble: list = []
 
     # ----------------------------------------------------------------------------------------------------------- learning
 
@@ -94,7 +97,27 @@ class GaussianProcess:
         k = matern52(self.x, self.x, np.exp(self.log_l), np.exp(self.log_s)) + (np.exp(self.log_n) + 1e-8) * np.eye(len(self.x))
         self._cho = cho_factor(k, lower=True)
         self._alpha = cho_solve(self._cho, self.r)
+        self._ensemble = self._neighbours()
         return self
+
+    def _neighbours(self) -> list:
+        """A few hyperparameter settings around the chosen one, weighted by how well each explains the data."""
+        best = np.r_[self.log_l, self.log_s, self.log_n]
+        thetas = [best]
+        for shift_l, shift_s in ((0.4, 0.0), (-0.4, 0.0), (0.0, 0.8), (0.0, -0.8), (0.4, 0.8), (-0.4, -0.8)):
+            thetas.append(best + np.r_[np.full(self.d, shift_l), shift_s, 0.0])
+        fits, scores = [], []
+        for t in thetas:
+            ell, s2, n2 = np.exp(t[: self.d]), np.exp(t[self.d]), np.exp(t[self.d + 1])
+            c = cho_factor(matern52(self.x, self.x, ell, s2) + (n2 + 1e-8) * np.eye(len(self.x)), lower=True)
+            scores.append(-self._nmll(t, self.x, self.r)[0])
+            fits.append((ell, s2, c, cho_solve(c, self.r)))
+        w = np.exp(np.array(scores) - max(scores))
+        return [(wi, *f) for wi, f in zip(w / w.sum(), fits)]
+
+    def _floor(self) -> float:
+        """With few points the data cannot justify a very small uncertainty."""
+        return VARIANCE_FLOOR if len(self.x) < 2 * self.d + 3 else 0.0
 
     # --------------------------------------------------------------------------------------------------------- prediction
 
@@ -107,8 +130,19 @@ class GaussianProcess:
             return m, np.full(len(x), np.sqrt(s2) * self.scale)
         ks = matern52(x, self.x, np.exp(self.log_l), s2)
         v = solve_triangular(self._cho[0], ks.T, lower=True)
-        var = np.maximum(s2 - (v**2).sum(0), 1e-12)
-        return m + self.scale * (ks @ self._alpha), self.scale * np.sqrt(var)
+        mean, var = ks @ self._alpha, np.maximum(s2 - (v**2).sum(0), 1e-12)
+        spread = np.zeros(len(x))
+        for w, ell, e2, c, alpha in self._ensemble:
+            k = matern52(x, self.x, ell, e2)
+            half = solve_triangular(c[0], k.T, lower=True)
+            spread += w * (np.maximum(e2 - (half**2).sum(0), 1e-12) + (k @ alpha - mean) ** 2)
+        var = np.maximum.reduce([var, spread, np.full(len(x), self._floor() ** 2)])
+        return m + self.scale * mean, self.scale * np.sqrt(var)
+
+    @property
+    def noise(self) -> float:
+        """Standard deviation of one more measurement around the true value."""
+        return float(self.scale * np.exp(0.5 * self.log_n))
 
     def difference(self, a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
         """How much the quantity changes from `a` to `b`, with its uncertainty (smaller than the sum of the two)."""
@@ -122,7 +156,14 @@ class GaussianProcess:
             m = m + self.scale * (ks @ self._alpha)
             k = k - v.T @ v
         var = max(k[0, 0] + k[1, 1] - 2 * k[0, 1], 0.0)
+        if self._cho is not None and not np.allclose(p[0], p[1]):
+            var = max(var, sum(w * self._difference_var(p, ell, e2, c) for w, ell, e2, c, _ in self._ensemble), self._floor() ** 2)
         return float(m[1] - m[0]), float(self.scale * np.sqrt(var))
+
+    def _difference_var(self, p: np.ndarray, ell: np.ndarray, s2: float, c: tuple) -> float:
+        half = solve_triangular(c[0], matern52(p, self.x, ell, s2).T, lower=True)
+        k = matern52(p, p, ell, s2) - half.T @ half
+        return max(float(k[0, 0] + k[1, 1] - 2 * k[0, 1]), 0.0)
 
     @property
     def importance(self) -> np.ndarray:

@@ -41,8 +41,9 @@ def shop_test(mcr_kw: float, rpm: float, sfoc75: float, pmax: float, pcomp: floa
     return points
 
 
-def limits(pmax: float, turbo: float, *, pressure_rise: float = 40, nox75: float = 13.4) -> dict:
-    return {"pmax": round(pmax + 4), "pressure_rise": pressure_rise, "t_before_tc": 420, "tc_speed": round(turbo * 1.04), "nox": round(nox75 + 1.4, 1)}
+def limits(pmax: float, turbo: float, *, pressure_rise: float = 40, nox: float = 14.4) -> dict:
+    """`nox`: MARPOL Annex VI Reg. 13 below 130 rpm, 14.4 g/kWh for Tier II and 17.0 for Tier I."""
+    return {"pmax": round(pmax + 4), "pressure_rise": pressure_rise, "t_before_tc": 420, "tc_speed": round(turbo * 1.04), "nox": nox}
 
 
 _VESSELS = [
@@ -129,7 +130,7 @@ def load(db: Session) -> None:
         engine = models.Engine(
             id=f"mot_{vessel.id}", vessel_id=vessel.id, maker=maker, model=model, cylinders=cyl, bore_mm=bore, stroke_mm=stroke, mcr_kw=mcr, mcr_rpm=rpm, control=control,
             tc_model=tc, tc_count=tc_count, firing_order=order, shop_test=shop_test(mcr, rpm, sfoc75, pmax, pcomp, pscav, tc_rpm, camshaft),
-            limits=limits(pmax, tc_rpm, pressure_rise=35 if camshaft else 40, nox75=15.2 if camshaft else 13.4), adjustments={}, simulation={"seed": d["seed"], "coeff": _coeff(d["seed"]), "faults": []},
+            limits=limits(pmax, tc_rpm, pressure_rise=35 if camshaft else 40, nox=17.0 if d["year"] < 2011 else 14.4) | {"limits_source": "demo", "technical_file_verified": True}, adjustments={}, simulation={"seed": d["seed"], "coeff": _coeff(d["seed"]), "faults": []},
         )
         vessel.engine = engine
         db.add(vessel)

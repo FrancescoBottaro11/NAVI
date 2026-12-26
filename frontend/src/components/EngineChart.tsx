@@ -94,7 +94,7 @@ function Legend({ line = false }: { line?: boolean }) {
 function Trials({ o }: { o: Optimization }) {
   const k = Object.keys(o.baseline);
   return (
-    <details className="mt-2 text-[0.875rem]"><summary className="w-fit cursor-pointer text-muted hover:text-ink">See the {o.trials.length} trials</summary>
+    <details className="mt-2 text-[0.875rem]"><summary className="w-fit cursor-pointer text-muted hover:text-ink">See the {o.trials.length} {o.trials.length === 1 ? "trial" : "trials"}</summary>
       <div className="mt-1 overflow-x-auto"><table className="data-table"><thead><tr><th>Trial</th>{k.map((c) => <th key={c} className="num">{o.adjustments.find((r) => r.key === c)?.name}</th>)}<th className="num">SFOC (g/kWh)</th><th>Limits</th></tr></thead>
         <tbody>{o.trials.map((p, i) => <tr key={i}><td>{i ? i : "Now"}</td>{k.map((c) => <td key={c} className="num">{signed(p.x[c], 1)}</td>)}<td className="num">{num(p.sfoc, 2)}</td><td>{p.ok ? "respected" : "exceeded"}</td></tr>)}</tbody></table></div>
     </details>

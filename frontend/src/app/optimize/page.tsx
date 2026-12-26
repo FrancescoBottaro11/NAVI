@@ -49,15 +49,18 @@ function Bench({ id }: { id: string }) {
           <div>
             {o.changes ? <><div className="field-label">Expected saving</div><Money value={o.saving.usd_day} className="text-[2.6rem] text-green-text" />
               <p className="mt-2 text-muted"><b className="font-semibold text-ink">{num(o.saving_g_kwh, 1)}</b> g/kWh less (±{num(o.uncertainty_g_kwh, 1)}), {usd(o.saving.usd_year)} a year, at {num(o.load * 100)}% load.</p><div className="mt-4"><Settings items={o.adjustments} /></div></>
+              : o.chart?.mode === "trial_campaign" ? <><h2 className="text-xl font-semibold">No permanent setting yet</h2><p className="mt-1">Not enough onboard trials yet to recommend a permanent setting at {num(o.load * 100)}% load{o.chart.next_trial ? ": the suggested safe trial is below." : "."}</p></>
               : <><h2 className="text-xl font-semibold">It is already fine</h2><p className="mt-1">At {num(o.load * 100)}% load I find no settings that would safely save fuel.</p></>}
+            {o.chart?.prior_dominated && <p className="mt-3 inline-block rounded-md border border-land-border bg-land px-2 py-1 text-[0.875rem] font-semibold">Prior-dominated (few onboard trials)</p>}
             <p className="mt-4 font-narrow text-[0.9375rem] text-muted">{STATUS[o.status] ?? o.status}{o.applied_at ? `, ${day(o.applied_at, true)}` : ""}</p>
             {o.verified_saving_g_kwh !== null && <p className="mt-1 font-semibold text-green-text">Measured afterwards: {num(o.verified_saving_g_kwh, 1)} g/kWh less{o.simulated ? " (simulated)" : ""}</p>}
             {o.chart?.warnings?.map((a) => <p key={a} className="mt-3 rounded-md bg-land px-3 py-2 text-[0.9375rem]">{a}</p>)}
-            {o.changes && <div className="mt-4 flex flex-wrap gap-2">{(o.status === "calculated" || o.status === "proposed") && o.latest && <button className="btn btn-solid" onClick={() => setConfirm(true)} disabled={!!busy}>Apply</button>}<button className="btn btn-outline" onClick={async () => { try { setMessage(await api("messages", { body: { vessel_id: id, optimization_id: o.id } })); } catch (e) { setError(e as ApiError); } }}>Draft a message</button></div>}
+            {o.changes && <div className="mt-4 flex flex-wrap gap-2">{(o.status === "calculated" || o.status === "proposed") && o.latest && <button className="btn btn-solid" onClick={() => setConfirm(true)} disabled={!!busy}>{o.simulated ? "Apply" : "Adopt verified setting"}</button>}<button className="btn btn-outline" onClick={async () => { try { setMessage(await api("messages", { body: { vessel_id: id, optimization_id: o.id } })); } catch (e) { setError(e as ApiError); } }}>Draft a message</button></div>}
           </div>
         </div>
+        {o.chart?.next_trial && <TrialStep o={o} />}
         <div className="mt-9 grid gap-x-10 lg:grid-cols-2">
-          <Section title="How far from the limits" note="The black line is the engine limit. The sand area is forbidden."><Limits constraints={o.constraints} /></Section>
+          <Section title="How far from the limits" note="The black line is the engine limit, the sand area is forbidden, the thin line is the 95% range of the prediction."><Limits constraints={o.constraints} /></Section>
           {!!o.steps?.length && <Section title="For the Chief Engineer"><ol className="list-decimal space-y-2 pl-5 marker:font-semibold">{o.steps.map((p) => <li key={p}>{p}</li>)}</ol></Section>}
         </div>
       </div>}
@@ -65,6 +68,20 @@ function Bench({ id }: { id: string }) {
       {confirm && o && <Modal title={`Apply to ${vessel.name}?`} close={() => setConfirm(false)}><p>NAVI records these settings as applied. It does not touch the engine: on board the Chief Engineer sets them, in small steps.{vessel.is_demo && " This is a demo vessel, so I also simulate the check measurement."}</p><div className="my-4"><Settings items={o.adjustments} /></div><div className="flex gap-2"><button className="btn btn-solid" onClick={apply} disabled={!!busy}>{busy ? "One moment…" : "Apply"}</button><button className="btn btn-outline" onClick={() => setConfirm(false)}>Not now</button></div></Modal>}
       {message && <Modal title="Message for the vessel" close={() => setMessage(null)}><DraftMessage m={message} /></Modal>}
     </>
+  );
+}
+
+/** Real vessels: the next safe step to try on board, separate from any recommendation. */
+function TrialStep({ o }: { o: Optimization }) {
+  const [open, setOpen] = useState(false), t = o.chart!.next_trial!;
+  return (
+    <Section title={`Safe trial step ${t.number}`} note="A trial to learn how this engine responds. It is not a setting to adopt.">
+      <div className="rounded-md border border-land-border bg-land/40 p-4">
+        <Settings items={t.moves.filter((m) => m.from !== m.to) as never} to="Trial" />
+        <p className="mt-3 text-[0.9375rem]">Expected consumption change <b className="font-semibold">{signed(t.expected_sfoc_delta, 1)} ± {num(t.uncertainty_95, 1)} g/kWh</b>. Chance of staying within all limits: <b className="font-semibold">{t.safety >= 0.99 ? "over 99%" : `at least ${num(t.safety * 100)}%`}</b>.</p>
+        {open ? <ol className="mt-3 list-decimal space-y-2 pl-5 marker:font-semibold">{o.trial_steps?.map((p) => <li key={p}>{p}</li>)}</ol> : <button className="btn btn-solid mt-3" onClick={() => setOpen(true)}>Start safe trial step {t.number}</button>}
+      </div>
+    </Section>
   );
 }
 

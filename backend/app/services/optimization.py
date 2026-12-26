@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import zlib
+
 import numpy as np
 from sqlalchemy.orm import Session
 
@@ -15,13 +18,17 @@ from app.services import analysis
 from app.services.views import active_diagnoses, fault_name, latest_measurement
 
 NOISE, SCALE = 0.2, 0.8
+REAL_NOISE, REAL_SCALE = 0.6, 1.2
+# A measurement counts directly within this distance of the target load, and only as a starting point up to the wider one
+LOAD_WINDOW, LOAD_REACH = 0.10, 0.25
 CORE = ("sfoc", "pmax", "pcomp", "pscav", "t_before_tc")
 # Problems that a setting change addresses, or that are outside the engine
 NOT_A_REPAIR = ("retarded_injection", "unbalanced_cylinder", "fouled_hull")
 
 
-def problem(engine: models.Engine, m: models.Measurement, load: float | None = None) -> Problem:
+def problem(vessel: models.Vessel, m: models.Measurement, load: float | None = None) -> Problem:
     """Today's state, brought back to zero settings and to the requested load (deviations stay those measured)."""
+    engine = vessel.engine
     load = load or m.load
     curve = ShopCurve(engine.shop_test)
     base = curve.all(load)
@@ -29,15 +36,48 @@ def problem(engine: models.Engine, m: models.Measurement, load: float | None = N
     state = dict(base)
     for k in CORE:
         state[k] = base[k] + dev.get(k, 0.0)
-    build = lambda: Problem(maker=engine.maker, control=engine.control, curve=curve, limits=engine.limits, load=load, state=state)
+    state["tc_speed_dev"] = dev.get("tc_speed") or 0.0
+    build = lambda: Problem(maker=engine.maker, control=engine.control, curve=curve, limits=engine.limits, load=load, state=state, real=not vessel.is_demo)
     p = build()
     if m.adjustments:
         e = effects(p.vector(m.adjustments)[None], p.group, load, base["pscav"], drift=p.drift)
         for k in CORE:
             state[k] -= float(e[k][0])
+        state["tc_speed_dev"] -= float(e["tc_speed"][0])
         p = build()
     state.setdefault("nox", base.get("nox", 13.0))
     return p
+
+
+def observed(p: Problem, m: models.Measurement) -> Trial:
+    """What a measurement on board says about consumption and limits at the load being optimised."""
+    at, dev = lambda k: p.curve.at(k, p.load) or 0.0, m.analysis["deviations"]
+    c = {
+        "pmax_high": at("pmax") + dev["pmax"] + p.rise90,
+        "pressure_rise": (at("pmax") + dev["pmax"]) - (at("pcomp") + dev["pcomp"]),
+        "t_before_tc": at("t_before_tc") + dev["t_before_tc"] + p.t_rise90,
+        "tc_speed": p.tc_at_90 * (1 + (dev.get("tc_speed") or 0.0) / 100),
+    }
+    return Trial(p.vector(m.adjustments or {}), at("sfoc") + dev["sfoc"], {x.key: c[x.key] for x in p.constraints}, "measurement")
+
+
+def history(db: Session, vessel: models.Vessel, load: float) -> tuple[list[models.Measurement], str | None, float]:
+    """The measurements the search can learn from at this load, a warning if they are far from it, and how much wider the doubt is."""
+    M = models.Measurement
+    q = db.query(M).filter(M.vessel_id == vessel.id)
+    if vessel.engine.baseline_epoch_at is not None:
+        q = q.filter(M.taken_at >= vessel.engine.baseline_epoch_at)
+    usable = [x for x in q.order_by(M.taken_at).all() if x.analysis.get("reliable") and all(x.analysis.get("deviations", {}).get(k) is not None for k in ("sfoc", "pmax", "pcomp", "t_before_tc"))]
+    near = [x for x in usable if abs(x.load - load) <= LOAD_WINDOW + 1e-9]
+    if near:
+        return near, None, 1.0
+    closest = min(usable, key=lambda x: (abs(x.load - load), -x.taken_at.timestamp()), default=None)
+    if closest is None or abs(closest.load - load) > LOAD_REACH + 1e-9:
+        loads = ", ".join(f"{v}%" for v in sorted({round(x.load * 100) for x in usable})) or "none"
+        raise http_error(409, "load_out_of_data_range", f"No measurement is close enough to {load * 100:.0f}% load. Loads with measurements: {loads}. Choose one of those, or measure at {load * 100:.0f}% first.")
+    warning = (f"No direct measurements within ±10% of {load * 100:.0f}% load (closest: {closest.load * 100:.0f}%). Uncertainty widened; "
+               f"perform a baseline measurement at {load * 100:.0f}% load before adjusting.")
+    return [closest], warning, 2.0
 
 
 def ready(db: Session, vessel: models.Vessel) -> models.Measurement:
@@ -54,8 +94,11 @@ def ready(db: Session, vessel: models.Vessel) -> models.Measurement:
 def caveats(db: Session, vessel: models.Vessel) -> list[str]:
     faults = [d for d in active_diagnoses(db, vessel.id) if d.fault not in NOT_A_REPAIR]
     out = [f"There is also a problem to repair: {fault_name(faults[0]).lower()}. A setting change will not fix it."] if faults else []
-    if not vessel.engine.limits.get("nox"):
+    limits = vessel.engine.limits
+    if not limits.get("nox"):
         out.append("The NOx limit from the technical file has not been entered: check it before changing settings.")
+    if not vessel.is_demo and not limits.get("technical_file_verified"):
+        out.append("Technical File limits not entered: the engine limits are generic estimates and the search stays within a cautious range. Enter Technical File limits on the vessel page.")
     return out
 
 
@@ -83,39 +126,77 @@ def _chart(r: Search, recommended: np.ndarray, baseline: np.ndarray) -> dict:
     return {"axes": [r.variables[a].key, r.variables[b].key], "x": xs.round(3).tolist(), "y": ys.round(3).tolist(), "sfoc": m.reshape(n, n).round(2).tolist(), "confidence": p.reshape(n, n).round(3).tolist()}
 
 
+def _seed(vessel: models.Vessel, load: float) -> int:
+    """The same vessel, load and settings give the same search."""
+    state = json.dumps([vessel.id, round(load, 3), vessel.engine.adjustments or {}, (vessel.engine.simulation or {}).get("seed", 1)], sort_keys=True)
+    return zlib.crc32(state.encode()) % 1_000_000
+
+
+def _moves(p: Problem, x: np.ndarray) -> list[dict]:
+    return [{"key": v.key, "name": v.name, "unit": v.unit, "location": v.location, "to": p.as_dict(x)[v.key]} for v in p.group]
+
+
+def _next_trial(search: Search, p: Problem, baseline: np.ndarray, number: int) -> dict | None:
+    """The next safe step to try on board."""
+    choice = search.next_trial(1)
+    if choice is None:
+        return None
+    x = choice[0]
+    delta, unsure = search.gp.difference(search.unit(baseline), search.unit(x))
+    _, s = search.gp.predict(search.unit(x))
+    return {
+        "number": number, "x": p.as_dict(x), "moves": [{**m, "from": p.as_dict(baseline)[m["key"]]} for m in _moves(p, x)], "expected_sfoc_delta": round(delta, 2),
+        "uncertainty_95": round(1.96 * unsure, 2), "information_gain": round(float(0.5 * np.log1p((s[0] / search.gp.noise) ** 2)), 2),
+        "safety": round(float(search.confidence(search.unit(x))[0]), 3),
+    }
+
+
+def _constraints(search: Search, p: Problem, baseline: np.ndarray, recommended: np.ndarray) -> list[dict]:
+    out = []
+    for c in p.constraints:
+        gp = search.gp_constraints[c.key]
+        before = float(gp.predict(search.unit(baseline))[0][0])
+        m, s = gp.predict(search.unit(recommended))
+        out.append({"key": c.key, "name": CONSTRAINT_NAMES[c.key][0], "unit": CONSTRAINT_NAMES[c.key][1], "limit": c.limit, "before": round(before, 1), "after": round(float(m[0]), 1),
+                    "ci_low": round(float(m[0] - 1.96 * s[0]), 1), "ci_high": round(float(m[0] + 1.96 * s[0]), 1), "source": "simulated_sensor" if c.key == "nox" else "measured_gp"})
+    if p.real and p.nox_limit:
+        before, after = p.nox_estimate(np.array([baseline, recommended]))
+        out.append({"key": "nox", "name": "NOx, estimated (not measured)", "unit": "g/kWh", "limit": p.nox_limit, "before": round(float(before), 1), "after": round(float(after), 1), "source": "analytical_unmeasured"})
+    return out
+
+
 def calculate(db: Session, vessel: models.Vessel, load: float | None = None) -> models.Optimization:
-    """Demo vessel: trials run on the simulated engine. Real vessel: learn from the measurements already taken and propose the next trial."""
+    """Demo vessel: trials run on the simulated engine. Real vessel: learn from the measurements taken, keep what is proven, propose the next trial."""
     m, engine = ready(db, vessel), vessel.engine
-    p = problem(engine, m, load)
+    p = problem(vessel, m, load)
     baseline = p.vector(engine.adjustments or {})
-    seed = int((engine.simulation or {}).get("seed", 1)) * 31 + db.query(models.Optimization).filter_by(vessel_id=vessel.id).count()
+    seed = _seed(vessel, p.load)
+    extra: dict = {}
+    warnings = caveats(db, vessel)
     if vessel.is_demo:
         r = optimize(p.variables, p.constraints, p.physics, simulator.evaluator(engine, p, seed), baseline, noise=NOISE, scale=SCALE, seed=seed)
         search, trials, recommended, g, unc, safe = r.search, r.trials, r.recommended, r.saving, r.uncertainty, r.confidence
-        mode = "trials"
+        mode = "simulated_demo"
     else:
-        search = Search(p.variables, p.constraints, p.physics, noise=0.6, scale=1.2, seed=seed)
-        M = models.Measurement
-        for x in db.query(M).filter_by(vessel_id=vessel.id).order_by(M.taken_at).all():
-            if abs(x.load - p.load) < 0.08 and x.analysis.get("reliable") and all(x.analysis["deviations"].get(k) is not None for k in ("sfoc", "pmax", "pcomp", "t_before_tc")):
-                v = p.vector(x.adjustments or {})
-                _, c = p.physics(v[None])
-                search.trials.append(Trial(v, (p.curve.at("sfoc", p.load) or 0) + x.analysis["deviations"]["sfoc"], {k: float(q[0]) for k, q in c.items()}, "measurement"))
+        measurements, far, wider = history(db, vessel, p.load)
+        search = Search(p.variables, p.constraints, p.physics, noise=REAL_NOISE, scale=REAL_SCALE * wider, seed=seed, allowed=p.allowed)
+        if far:
+            warnings.insert(0, far)
+            for gp in search.gp_constraints.values():
+                gp.scale *= wider
+        search.trials = [observed(p, x) for x in measurements]
         search.learn(optimize=False)
-        choice = search.next_trial(1)
-        recommended = choice[0] if choice and choice[1] > 0.05 else baseline
-        trials, mode = search.trials, "plan"
+        recommended = search.proven(baseline)
         d, unc = search.gp.difference(search.unit(baseline), search.unit(recommended))
-        g, safe = -d, float(search.confidence(search.unit(recommended))[0])
-    u = search.unit(recommended)
-    constraints = []
-    for c in p.constraints:
-        before, after = (float(search.gp_constraints[c.key].predict(z)[0][0]) for z in (search.unit(baseline), u))
-        constraints.append({"key": c.key, "name": CONSTRAINT_NAMES[c.key][0], "unit": CONSTRAINT_NAMES[c.key][1], "limit": c.limit, "before": round(before, 1), "after": round(after, 1)})
+        trials, g, safe = search.trials, -d, float(search.confidence(search.unit(recommended))[0])
+        proven = not np.allclose(recommended, baseline)
+        mode = "incumbent_recommendation" if proven else "trial_campaign"
+        extra = {"next_trial": _next_trial(search, p, baseline, len(trials) + 1), "prior_dominated": len(trials) < 3, "measurements_used": len(trials)}
     o = models.Optimization(
         id=analysis.new_id("ott"), vessel_id=vessel.id, measurement_id=m.id, load=round(p.load, 3), baseline=p.as_dict(baseline), recommended=p.as_dict(recommended),
         trials=[{"x": p.as_dict(t.x), "sfoc": round(t.objective, 2), "ok": t.feasible(p.constraints), "kind": t.kind, "expected": round(t.expected, 2) if t.expected is not None else None} for t in trials],
-        constraints=constraints, chart={**_chart(search, np.asarray(recommended), baseline), "mode": mode, "advice_confidence": round(safe, 3), "warnings": caveats(db, vessel)},
+        constraints=_constraints(search, p, baseline, np.asarray(recommended)),
+        chart={**_chart(search, np.asarray(recommended), baseline), "mode": mode, "advice_confidence": round(safe, 3), "warnings": warnings, **extra},
         saving_g_kwh=round(max(g, 0.0), 2), uncertainty_g_kwh=round(unc, 2), created_at=clock.now_utc(),
     )
     db.add(o)
@@ -126,18 +207,21 @@ def calculate(db: Session, vessel: models.Vessel, load: float | None = None) -> 
 def simulate(db: Session, vessel: models.Vessel, choice: dict, load: float | None = None) -> dict:
     """"What if I raise Pmax by 4 bar?": the twin answers, touching nothing."""
     m = ready(db, vessel)
-    p = problem(vessel.engine, m, load)
+    p = problem(vessel, m, load)
     known = {v.key: v for v in p.group}
     if unknown := set(choice) - set(known):
         raise http_error(422, "unknown_lever", f"The engine of {vessel.name} does not have this setting: {', '.join(unknown)}. You can change: " + ", ".join(v.name for v in p.group) + ".")
     for k, v in choice.items():
-        lever = known[k]
-        if not lever.min <= v <= lever.max:
-            raise http_error(422, "out_of_range", f"{lever.name}: the range is {lever.min:g} to {lever.max:g} {lever.unit}".strip() + ".")
+        lever, (low, high) = known[k], p.bounds[k]
+        if not low <= v <= high:
+            raise http_error(422, "out_of_range", f"{lever.name}: the range is {low:g} to {high:g} {lever.unit}".strip() + ".")
     now = p.vector(vessel.engine.adjustments or {})
     new = p.vector({**(vessel.engine.adjustments or {}), **choice})
     y, c = p.physics(np.array([now, new]))
-    constraints = [{"key": x.key, "name": CONSTRAINT_NAMES[x.key][0], "unit": CONSTRAINT_NAMES[x.key][1], "limit": x.limit, "before": round(float(c[x.key][0]), 1), "after": round(float(c[x.key][1]), 1), "ok": bool(c[x.key][1] <= x.limit)} for x in p.constraints]
+    constraints = [{"key": x.key, "name": CONSTRAINT_NAMES[x.key][0], "unit": CONSTRAINT_NAMES[x.key][1], "limit": x.limit, "before": round(float(c[x.key][0]), 1), "after": round(float(c[x.key][1]), 1), "ok": bool(c[x.key][1] <= x.limit), "source": "twin"} for x in p.constraints]
+    if p.real and p.nox_limit:
+        before, after = p.nox_estimate(np.array([now, new]))
+        constraints.append({"key": "nox", "name": "NOx, estimated (not measured)", "unit": "g/kWh", "limit": p.nox_limit, "before": round(float(before), 1), "after": round(float(after), 1), "ok": bool(after <= p.nox_limit), "source": "analytical_unmeasured"})
     return {"vessel_id": vessel.id, "vessel": vessel.name, "load": p.load, "from": p.as_dict(now), "to": p.as_dict(new), "delta_g_kwh": round(float(y[1] - y[0]), 2), "constraints": constraints, "within_limits": all(v["ok"] for v in constraints), "uncertainty_g_kwh": 0.8}
 
 

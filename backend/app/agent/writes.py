@@ -48,7 +48,7 @@ def _optimize(c, a):
     state_svc.add_entity(c.state, "optimization", d["id"], f"Settings of {vessel.name}")
     c.show("optimization", d, a)
     c.source(f"Optimization · {vessel.name}", f"/optimize?vessel={vessel.id}")
-    return {k: v for k, v in d.items() if k not in ("chart", "trials")} | {"trial_count": len(d["trials"]), "mode": d["chart"]["mode"], "advice_confidence": d["chart"]["advice_confidence"], "warnings": d["chart"]["warnings"], "chief_engineer": vessel.chief_engineer}
+    return {k: v for k, v in d.items() if k not in ("chart", "trials")} | {"trial_count": len(d["trials"]), "mode": d["chart"]["mode"], "advice_confidence": d["chart"]["advice_confidence"], "warnings": d["chart"]["warnings"], "next_trial": d["chart"].get("next_trial"), "chief_engineer": vessel.chief_engineer}
 
 
 @tool("apply_adjustment", "Proposes to record the latest recommended setting as applied. Needs the person's confirmation. NAVI does not control the engine: the Chief Engineer does.", _p(vessel=VESSEL, optimization_id={"type": "string"}), writes=True)

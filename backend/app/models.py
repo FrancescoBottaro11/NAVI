@@ -76,6 +76,8 @@ class Engine(Base):
     # [{load, power_kw, rpm, sfoc, pmax, pcomp, pscav, t_exh, …}] at ISO conditions
     shop_test: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     limits: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    # Measurements older than this belong to the engine as it was before a repair or a new shop test
+    baseline_epoch_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     # Settings in use now, as offsets from the shop test settings
     adjustments: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     # Demo engines only: how the simulated engine really is (faults, coefficients). Never shown, never given to the model.

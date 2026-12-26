@@ -60,6 +60,7 @@ export function DiagnosisCard({ d, compact = false, hideVessel = false, children
   );
 }
 
+const SOURCE: Record<string, string> = { measured_gp: "Learned from measurements", simulated_sensor: "Simulated test-bed sensor", technical_file: "Technical File limit", analytical_unmeasured: "Estimate, not measured: verify against the Technical File", twin: "Estimate from the engine model" };
 export function Limits({ constraints }: { constraints: Constraint[] }) {
   return (
     <ul className="space-y-3">
@@ -69,10 +70,12 @@ export function Limits({ constraints }: { constraints: Constraint[] }) {
         return (
           <li key={v.key}>
             <div className="flex flex-wrap justify-between gap-x-3 text-[0.9375rem]"><span>{v.name}</span><span className={`tabular-nums ${broken ? "font-semibold text-red-text" : ""}`}><b className="font-semibold">{num(v.after, dec)}</b> <span className="text-muted">of {num(v.limit, dec)} {v.unit}{broken ? ", exceeded" : ""}</span></span></div>
+            {v.source && SOURCE[v.source] && <div className="text-[0.8125rem] text-muted">{SOURCE[v.source]}{v.ci_high !== undefined && `, 95% range ${num(v.ci_low ?? v.after, dec)} to ${num(v.ci_high, dec)}`}</div>}
             <div className="relative mt-1 h-2.5 rounded-sm bg-water-light" title={`Before ${num(v.before, dec)}, after ${num(v.after, dec)} ${v.unit}`}>
               <div className="absolute inset-y-0 right-0 rounded-r-sm bg-land" style={{ left: at(v.limit) }} />
               <div className="absolute inset-y-0 left-0 rounded-sm" style={{ width: at(v.after), background: broken ? "var(--red)" : q > 0.985 ? "var(--ink)" : "var(--blue)" }} />
               <div className="absolute -inset-y-0.5 w-0.5 bg-ink" style={{ left: at(v.limit) }} />
+              {v.ci_high !== undefined && v.ci_low !== undefined && <div className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-magenta-text" style={{ left: at(v.ci_low), width: `calc(${at(v.ci_high)} - ${at(v.ci_low)})` }} />}
             </div>
           </li>
         );
@@ -80,9 +83,9 @@ export function Limits({ constraints }: { constraints: Constraint[] }) {
     </ul>
   );
 }
-export function Settings({ items }: { items: (Lever & { from: number; to: number })[] }) {
+export function Settings({ items, to = "Recommended" }: { items: (Lever & { from: number; to: number })[]; to?: string }) {
   return (
-    <table className="data-table"><thead><tr><th>Setting</th><th className="num">Now</th><th className="num">Recommended</th></tr></thead>
+    <table className="data-table"><thead><tr><th>Setting</th><th className="num">Now</th><th className="num">{to}</th></tr></thead>
       <tbody>{items.map((v) => { const d = v.step < 0.1 ? 2 : 1; return <tr key={v.key}><td>{v.name}</td><td className="num text-muted">{signed(v.from, d)}</td><td className={`num ${v.to !== v.from ? "font-semibold text-magenta-text" : ""}`}>{v.to === v.from ? "unchanged" : `${signed(v.to, d)} ${v.unit}`}</td></tr>; })}</tbody></table>
   );
 }

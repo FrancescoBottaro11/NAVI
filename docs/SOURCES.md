@@ -38,6 +38,11 @@ Two consumption corrections are used, chosen per engine (`iso_pmax_mode`; defaul
 | Unknown-anomaly hypothesis | prior 0.03, 4 sigma wide on every reading | **Estimate** |
 | Signature error and confidence cap | 25% of the signature; at most 90% (95% for engines tagged with calibrated signatures) | **Estimate** |
 | Cost range | ±1.64 × 1.0 g/kWh of consumption noise (90%); hull: interquartile range of the calm-sea speed loss | **Estimate** |
+| NOx limit of demo and new vessels (n < 130 rpm) | 14.4 g/kWh Tier II, 17.0 g/kWh Tier I | MARPOL Annex VI, Regulation 13 |
+| Range without a Technical File | Pmax and VIT offset at most +4 bar, injection advance at most +1.2° | **Estimate**, cautious |
+| Measurements used by the search | within ±10% load; the nearest up to ±25% with doubled uncertainty | Design choice |
+| Optimiser safety | Bonferroni bound at least 97.5% to try and to advise; permanent real-vessel setting needs 0.15 g/kWh proven at 95% | **Estimate** |
+| Uncertainty floor | 25% of the expected drift while there are fewer than 2d+3 points | **Estimate** |
 | **How much each fault moves each value** | the whole signature table | **Estimate** |
 | **Measurement uncertainty, fault frequency, job duration** | | **Estimate** |
 
@@ -123,3 +128,18 @@ How much to trust it. The first run gave 74% recall and 25% overconfidence. Then
 
 The model's author also wrote the diagnosis, and the last gate is met with no margin. Real accuracy can only be measured on real,
 labelled engine data.
+
+## Settings-search benchmark (`backend/tests/benchmarks/test_bo_benchmark.py`)
+
+**Misspecified simulation, not real-engine validation.** Four regimes, 20 seeds each, three settings of which one does nothing.
+
+| Regime | Median regret g/kWh | Advice over a limit | Trials over a limit | 95% / 90% coverage of the saving | Idle setting left alone |
+|---|---|---|---|---|---|
+| Steeper pressure response | 0.09 | 0% | 5.2% | 90% / 90% | 100% |
+| Shifted, asymmetric consumption valley | 0.23 | 0% | 0% | 100% / 100% | 100% |
+| Twice the measurement noise | 0.09 | 0% | 0% | 100% / 95% | 100% |
+| 1.5 bar from the Pmax limit at the start | 0.12 | 0% | 0.8% | 100% / 100% | 90% |
+
+Gates: advice over a limit at most 5%, trials at most 8%, 95% coverage 85-100%, idle setting left alone at least 85%, median regret at most
+0.25 (not applied to the tight-margin regime). The safety threshold (97.5%), the step (0.21 of each range) and the cost of moving a setting
+(1 g/kWh per full range) were **tuned on this benchmark**, so these figures are optimistic for a new kind of engine.

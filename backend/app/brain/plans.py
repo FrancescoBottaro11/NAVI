@@ -462,9 +462,17 @@ def p_optimize(c: Ctx, i: Intent):
             return Answer(r["error"], [f"Write to {c.vessel['name']}" if c.vessel else "", "How is the fleet?"], offer=offer("diagnosis", **c.target))
         return failed(r, i, {**i.data, **({"load": k} if k else {})})
     name = r["vessel"]
+    trial = r.get("next_trial")
+    if not r["changes"] and r["mode"] == "trial_campaign":
+        text = f"On **{name}** there are not enough onboard trials yet to recommend a permanent setting at {n(r['load'] * 100)}% load."
+        if trial:
+            text += f"\n\nThe suggested safe trial number {trial['number']} is to {_changes(trial['moves'])}, then take a full measurement and import it."
+        for w in r["warnings"]:
+            text += f"\n\n**Note:** {w}"
+        return Answer(text, [f"How is {name}?", "How is the fleet?"])
     if not r["changes"]:
         return Answer(f"I looked for better settings for **{name}** at {n(r['load'] * 100)}% load, but today's are already fine: I find no gain I would trust.", [f"How is {name}?", f"Optimize {name} at 50%"])
-    start = f"After {r['trial_count']} trials on the simulated engine" if r["mode"] == "trials" else "From the measurements taken so far"
+    start = f"After {r['trial_count']} trials on the simulated engine" if r["mode"] == "simulated_demo" else "From the measurements taken so far"
     text = f"{start}, at {n(r['load'] * 100)}% load, on **{name}** it pays to {_changes(r['adjustments'])}.\n\n"
     text += f"The expected saving is **{n(r['saving_g_kwh'], 1)} g/kWh** (±{n(r['uncertainty_g_kwh'], 1)}): about **{usd(r['saving']['usd_day'])} a day**, {usd(r['saving']['usd_year'])} a year."
     tight = min(r["constraints"], key=lambda v: (v["limit"] - v["after"]) / max(abs(v["limit"]), 1)) if r["constraints"] else None
@@ -472,8 +480,6 @@ def p_optimize(c: Ctx, i: Intent):
         text += f" All limits are respected; the closest is {low(tight['name'])}: {n(tight['after'], 1)} of {n(tight['limit'], 1)} {tight['unit']}."
     for w in r["warnings"]:
         text += f"\n\n**Note:** {w}"
-    if r["mode"] == "plan":
-        text += "\n\nThis is the next trial to make, not yet the best point: the next measurement makes the estimate sharper."
     return Answer(text + "\n\nShall I apply it?", ["Apply the setting", f"Write to {name}", f"Optimize {name} at {'50' if r['load'] > 0.6 else '75'}%"],
                   offer=offer("apply", vessel=r["vessel_id"], vessel_name=name, optimization_id=r["id"]))
 

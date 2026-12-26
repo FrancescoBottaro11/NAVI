@@ -393,6 +393,9 @@ def replace_shop_test(db: Session, vessel: models.Vessel, content: dict) -> int:
     db.flush()
     for m in db.query(models.Measurement).filter_by(vessel_id=vessel.id).order_by(models.Measurement.taken_at).all():
         analysis.record(db, vessel, m)
+    latest = db.query(models.Measurement).filter_by(vessel_id=vessel.id).order_by(models.Measurement.taken_at.desc()).first()
+    if latest is not None:
+        vessel.engine.baseline_epoch_at = latest.taken_at
     return len(new)
 
 

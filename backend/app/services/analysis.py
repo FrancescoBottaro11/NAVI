@@ -109,7 +109,8 @@ def record(db: Session, vessel: models.Vessel, m: models.Measurement, *, when: d
         visible = any(c.get("n") == d.cylinder for c in m.cylinders or []) if d.cylinder else diagnostics.observable(d.fault, m.analysis["deviations"])
         if d not in seen and d.status != "dismissed" and visible:  # if it was not measured, the problem stays open
             d.status, d.closed_at, d.updated_at = "resolved", when, when
-            _verify_intervention(db, vessel, m, previous, d)
+            if _verify_intervention(db, vessel, m, previous, d):
+                vessel.engine.baseline_epoch_at = m.taken_at  # a repaired engine: what came before no longer describes it
     _verify_adjustment(db, vessel, m, when)
     db.flush()
     return seen
@@ -127,12 +128,13 @@ def _book(db: Session, vessel: models.Vessel, m: models.Measurement, source: str
     db.add(models.Saving(id=new_id("ris"), vessel_id=vessel.id, source=source, source_id=source_id, description=description[:200], g_kwh=round(g, 2), t_day=round(t, 3), since=clock.local(m.taken_at).date()))
 
 
-def _verify_intervention(db: Session, vessel: models.Vessel, m: models.Measurement, before: models.Measurement | None, d: models.Diagnosis) -> None:
+def _verify_intervention(db: Session, vessel: models.Vessel, m: models.Measurement, before: models.Measurement | None, d: models.Diagnosis) -> bool:
     """A saving is booked only if a job was done and the next measurement confirms it."""
     i = db.query(models.Intervention).filter_by(diagnosis_id=d.id, status="done").first()
     g = _measured_g(before, m)
     if i is not None and g is not None and g >= MIN_SAVING:
         _book(db, vessel, m, "intervention", i.id, i.title, g)
+    return i is not None
 
 
 def _verify_adjustment(db: Session, vessel: models.Vessel, m: models.Measurement, when: datetime) -> None:

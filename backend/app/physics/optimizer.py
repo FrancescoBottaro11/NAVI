@@ -19,11 +19,14 @@ from scipy.stats import norm, qmc
 
 from app.physics.gp import GaussianProcess
 
-TRIAL_SAFETY = 0.96  # minimum probability of staying within limits to run a trial
+TRIAL_SAFETY = 0.975  # minimum conservative probability of staying within limits to run a trial
 ADVICE_SAFETY = 0.975  # and to give advice
-MAX_STEP = 0.22  # maximum distance from a tried point, with every setting between 0 and 1
+MAX_STEP = 0.21  # maximum distance from a tried point, with every setting between 0 and 1
+Z95 = 1.645  # one-sided 95%
+MIN_PROVEN_GAIN = 0.15  # g/kWh: on a real vessel a permanent setting needs at least this, with 95% confidence
 MIN_IMPROVEMENT = 0.05  # g/kWh: below this, more trials are not worth the time
 EVIDENCE = 1.64  # how many standard deviations a gain must be worth to be trusted (95%, one side)
+CHANGE_COST = 1.0  # g/kWh charged for moving one setting across its whole range
 USELESS_CHANGE = 0.12  # g/kWh: a change worth less than this is removed
 
 
@@ -73,8 +76,10 @@ Physics = Callable[[np.ndarray], tuple[np.ndarray, dict[str, np.ndarray]]]
 
 
 class Search:
-    def __init__(self, variables: list[Variable], constraints: list[Constraint], physics: Physics, *, noise: float, scale: float, seed: int = 0) -> None:
-        self.variables, self.constraints, self.physics = variables, constraints, physics
+    def __init__(self, variables: list[Variable], constraints: list[Constraint], physics: Physics, *, noise: float, scale: float, seed: int = 0,
+                 allowed: Callable[[np.ndarray], np.ndarray] | None = None) -> None:
+        """`allowed`: hard rules on the settings themselves (real units), which no probability can override."""
+        self.variables, self.constraints, self.physics, self.allowed = variables, constraints, physics, allowed
         self.d = len(variables)
         self.lo = np.array([v.min for v in variables])
         self.span = np.array([v.max for v in variables]) - self.lo
@@ -104,12 +109,13 @@ class Search:
             self.gp_constraints[c.key].fit(u, np.array([t.constraints[c.key] for t in self.trials]), optimize=optimize)
 
     def confidence(self, u: np.ndarray) -> np.ndarray:
-        """Probability of respecting all limits together."""
-        p = np.ones(len(np.atleast_2d(u)))
+        """Lower bound on the probability of respecting all limits together, whatever the correlation between them (Bonferroni)."""
+        miss = np.zeros(len(np.atleast_2d(u)))
         for c in self.constraints:
             m, s = self.gp_constraints[c.key].predict(u)
-            p *= norm.cdf((c.limit - m) / np.maximum(s, 1e-9))
-        return p
+            miss += norm.sf((c.limit - m) / np.maximum(s, 1e-9))
+        p = np.clip(1 - miss, 0.0, 1.0)
+        return p if self.allowed is None else p * self.allowed(self.real(u))
 
     def _candidates(self, n: int, seed: int) -> np.ndarray:
         """Points close to those already tried successfully, spread evenly, on the grid of settable values."""
@@ -118,6 +124,27 @@ class Search:
         centres = known[self.rng.integers(len(known), size=n)]
         u = self._snap(np.clip(centres + (2 * sobol - 1) * MAX_STEP, 0, 1))
         return np.unique(np.vstack([u, self._snap(known)]), axis=0)
+
+    def margins95(self, u: np.ndarray) -> dict[str, float]:
+        """Room left below each limit with the 95% upper bound of the prediction."""
+        out = {}
+        for c in self.constraints:
+            m, s = self.gp_constraints[c.key].predict(u)
+            out[c.key] = float(c.limit - (m[0] + Z95 * s[0]))
+        return out
+
+    def proven(self, baseline: np.ndarray) -> np.ndarray:
+        """The best setting actually tried within limits, if it beats the baseline beyond doubt; otherwise the baseline."""
+        base = self.unit(baseline)
+        best, gain = np.array(baseline, dtype=float), 0.0
+        for t in self.trials:
+            u = self.unit(t.x)
+            if not t.feasible(self.constraints) or np.allclose(t.x, baseline) or self.confidence(u)[0] < ADVICE_SAFETY:
+                continue
+            delta, unsure = self.gp.difference(base, u)
+            if -delta - Z95 * unsure >= MIN_PROVEN_GAIN and -delta > gain:
+                best, gain = t.x.copy(), -delta
+        return best
 
     def next_trial(self, seed: int) -> tuple[np.ndarray, float, float] | None:
         """The most promising trial that stays within limits: (point, expected improvement, predicted consumption)."""
@@ -143,7 +170,8 @@ class Search:
         u0 = self.unit(baseline)
         if not len(u):
             return np.array(baseline, dtype=float)
-        best = u[int(np.argmin(self.gp.predict(u)[0]))].copy()
+        # among settings the model cannot tell apart, the one that changes least
+        best = u[int(np.argmin(self.gp.predict(u)[0] + CHANGE_COST * np.abs(u - u0).sum(1)))].copy()
         for j in range(self.d):
             trial = best.copy()
             trial[j] = u0[0, j]

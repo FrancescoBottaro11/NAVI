@@ -143,7 +143,8 @@ def _optimization(db: Session, o: models.Optimization) -> dict:
     d = views.optimization_dict(db, o)
     O = models.Optimization
     latest = db.query(O.id).filter_by(vessel_id=o.vessel_id).order_by(O.created_at.desc()).first()
-    return {**d, "steps": optimization.engineer_sheet(d) if d["changes"] else [], "latest": latest[0] == o.id}
+    trial = d["chart"].get("next_trial")
+    return {**d, "steps": optimization.engineer_sheet(d) if d["changes"] else [], "trial_steps": optimization.engineer_sheet({"load": o.load, "adjustments": trial["moves"]}) if trial else [], "latest": latest[0] == o.id}
 
 
 @router.get("/optimizations")

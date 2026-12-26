@@ -86,29 +86,49 @@ def effects(x: np.ndarray, group: list[Lever], load: float, pscav: float, coeff:
     }
 
 
+# Without the Technical File, how far a real engine may be pushed (about 4 bar of Pmax)
+UNCONFIRMED_MAX = {"pmax": 4.0, "vit": 4.0, "injection_timing": 1.2}
+
 CONSTRAINT_NAMES = {
     "pmax_high": ("Pmax at 90% load", "bar"),
     "pressure_rise": ("Rise from compression to peak pressure", "bar"),
-    "t_before_tc": ("Exhaust temp. before turbine", "°C"),
-    "tc_speed": ("Turbocharger speed", "%"),
+    "t_before_tc": ("Exhaust temp. before turbine at 90% load", "°C"),
+    "tc_speed": ("Turbocharger speed at 90% load", "%"),
     "nox": ("Nitrogen oxides (NOx)", "g/kWh"),
 }
+
+
+def bounds(v: Lever, limits: dict, real: bool) -> tuple[float, float]:
+    """The range that may be proposed: the Technical File's, or a cautious one for a real vessel that has none."""
+    low, high = v.min, v.max
+    approved = (limits.get("technical_file_bounds") or {}).get(v.key)
+    if approved:
+        low, high = max(low, float(approved[0])), min(high, float(approved[1]))
+    elif real:
+        high = min(high, UNCONFIRMED_MAX.get(v.key, high))
+    return min(low, 0.0), max(high, 0.0)
 
 
 class Problem:
     """The optimiser's problem for one engine at one load: variables, constraints and the physics that predicts them."""
 
-    def __init__(self, *, maker: str, control: str, curve: ShopCurve, limits: dict, load: float, state: dict[str, float]) -> None:
-        """`state` = the ISO values expected now with all settings at zero."""
+    def __init__(self, *, maker: str, control: str, curve: ShopCurve, limits: dict, load: float, state: dict[str, float], real: bool = False) -> None:
+        """`state` = the ISO values expected now with all settings at zero. `real`: a vessel without a simulator, so NOx is never "measured"."""
         self.group = levers(maker, control)
+        self.real = real
         self.curve, self.limits, self.load, self.state = curve, limits, load, state
         self.rise90 = (curve.at("pmax", 0.9) or 0) - (curve.at("pmax", load) or 0) if load < 0.9 else 0.0
         self.tc_at_90 = 100.0 * ((curve.at("tc_speed", 0.9) or 1) / (limits.get("tc_speed") or 1e9)) if limits.get("tc_speed") else 0
+        self.t_rise90 = (curve.at("t_before_tc", 0.9) or 0) - (curve.at("t_before_tc", load) or 0) if load < 0.9 else 0.0
+        self.tc_factor = 1 + state.get("tc_speed_dev", 0.0) / 100
+        self.verified = bool(limits.get("technical_file_verified"))
         self.drift = min((state.get("pmax") or 0) - (curve.at("pmax", load) or 0), 0.0)
-        self.variables = [Variable(v.key, v.min, v.max, v.step) for v in self.group]
+        self.bounds = {v.key: bounds(v, limits, real) for v in self.group}
+        self.variables = [Variable(v.key, *self.bounds[v.key], v.step) for v in self.group]
         noise = {"pmax_high": 0.5, "pressure_rise": 0.6, "t_before_tc": 2.0, "tc_speed": 0.2, "nox": 0.12}
         scale = {"pmax_high": 1.2, "pressure_rise": 1.5, "t_before_tc": 5.0, "tc_speed": 0.5, "nox": 0.35}
-        lim = {"pmax_high": limits.get("pmax"), "pressure_rise": limits.get("pressure_rise"), "t_before_tc": limits.get("t_before_tc"), "tc_speed": 97.0 if limits.get("tc_speed") else None, "nox": limits.get("nox")}
+        lim = {"pmax_high": limits.get("pmax"), "pressure_rise": limits.get("pressure_rise"), "t_before_tc": limits.get("t_before_tc"), "tc_speed": 97.0 if limits.get("tc_speed") else None, "nox": None if real else limits.get("nox")}
+        self.nox_limit = limits.get("nox")
         self.constraints = [Constraint(k, float(v), noise[k], scale[k]) for k, v in lim.items() if v is not None]
 
     def from_effects(self, e: dict[str, np.ndarray]) -> tuple[np.ndarray, dict[str, np.ndarray]]:
@@ -116,11 +136,22 @@ class Problem:
         c = {
             "pmax_high": s["pmax"] + self.rise90 + e["pmax"],
             "pressure_rise": s["pmax"] - s["pcomp"] + e["pmax"] - e["pcomp"],
-            "t_before_tc": s["t_before_tc"] + e["t_before_tc"],
-            "tc_speed": self.tc_at_90 + e["tc_speed"],
+            "t_before_tc": s["t_before_tc"] + self.t_rise90 + e["t_before_tc"],
+            "tc_speed": self.tc_at_90 * self.tc_factor + e["tc_speed"],
             "nox": s["nox"] + e["nox"],
         }
         return s["sfoc"] + e["sfoc"], {v.key: c[v.key] for v in self.constraints}
+
+    def nox_estimate(self, x: np.ndarray) -> np.ndarray:
+        """NOx from the twin alone: an estimate, not a measurement."""
+        return self.state["nox"] + effects(x, self.group, self.load, self.state["pscav"], drift=self.drift)["nox"]
+
+    def allowed(self, x: np.ndarray) -> np.ndarray:
+        """On a real vessel never propose what the estimate already puts over the NOx limit."""
+        x = np.atleast_2d(x)
+        if not self.real or not self.nox_limit:
+            return np.ones(len(x), dtype=bool)
+        return (self.nox_estimate(x) <= self.nox_limit) | (np.abs(x).max(1) < 1e-9)
 
     def physics(self, x: np.ndarray) -> tuple[np.ndarray, dict[str, np.ndarray]]:
         return self.from_effects(effects(x, self.group, self.load, self.state["pscav"], drift=self.drift))

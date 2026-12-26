@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
@@ -24,6 +24,7 @@ def snapshot(db: Session, vessel: models.Vessel) -> dict:
     ids = lambda t: [r[0] for r in db.query(t.id).filter(t.vessel_id == vessel.id).all()]
     return {
         "adjustments": dict(vessel.engine.adjustments or {}), "simulation": dict(vessel.engine.simulation or {}),
+        "epoch": vessel.engine.baseline_epoch_at.isoformat() if vessel.engine.baseline_epoch_at else None,
         "measurements": ids(models.Measurement), "savings": ids(models.Saving),
         "diagnoses": {d.id: {**{k: getattr(d, k) for k in _DIAGNOSIS_FIELDS}, "closed": bool(d.closed_at)} for d in db.query(models.Diagnosis).filter_by(vessel_id=vessel.id)},
         "optimizations": {o.id: o.status for o in db.query(models.Optimization).filter_by(vessel_id=vessel.id)},
@@ -32,6 +33,7 @@ def snapshot(db: Session, vessel: models.Vessel) -> dict:
 
 def restore(db: Session, vessel: models.Vessel, s: dict) -> None:
     vessel.engine.adjustments, vessel.engine.simulation = s["adjustments"], s["simulation"]
+    vessel.engine.baseline_epoch_at = datetime.fromisoformat(s["epoch"]) if s.get("epoch") else None
     M, S = models.Measurement, models.Saving
     db.query(M).filter(M.vessel_id == vessel.id, M.id.not_in(s["measurements"]), M.source == "test").delete(synchronize_session=False)
     db.query(S).filter(S.vessel_id == vessel.id, S.id.not_in(s["savings"])).delete(synchronize_session=False)
@@ -212,7 +214,7 @@ def create_vessel(db: Session, data: dict) -> models.Vessel:
     db.add(models.Engine(
         id=analysis.new_id("mot"), vessel=vessel, maker=data.get("maker") or "MAN B&W", model=data.get("model") or "not given", cylinders=cyl, bore_mm=int(data.get("bore_mm") or 600),
         stroke_mm=int(data.get("stroke_mm") or 2400), mcr_kw=mcr, mcr_rpm=rpm, control="camshaft" if camshaft else "electronic", tc_model=data.get("tc_model") or "", tc_count=1,
-        firing_order=[], shop_test=curve, limits=demo.limits(pmax, turbo, pressure_rise=35 if camshaft else 40, nox75=15.2 if camshaft else 13.4), adjustments={}, simulation={},
+        firing_order=[], shop_test=curve, limits={**demo.limits(pmax, turbo, pressure_rise=35 if camshaft else 40, nox=17.0 if (data.get("year") or 2015) < 2011 else 14.4), "limits_source": "generic_estimate", "technical_file_verified": False}, adjustments={}, simulation={},
     ))
     db.flush()
     return vessel

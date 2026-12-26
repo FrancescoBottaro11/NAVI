@@ -12,7 +12,7 @@ from app.data.faults import CARDS
 from app.physics import costs, diagnostics
 from app.physics.channels import AMBIENT, CHANNELS, QUANTITIES
 from app.physics.curves import ShopCurve
-from app.physics.twin import levers
+from app.physics.twin import bounds, levers
 from app.services import analysis
 
 ACTIVE = analysis.ACTIVE
@@ -221,7 +221,7 @@ def measurement_dict(m: models.Measurement) -> dict:
 
 
 def lever_dicts(engine: models.Engine) -> list[dict]:
-    return [{"key": v.key, "name": v.name, "unit": v.unit, "min": v.min, "max": v.max, "step": v.step, "explanation": v.explanation, "location": v.location,
+    return [{"key": v.key, "name": v.name, "unit": v.unit, "min": bounds(v, engine.limits, not engine.vessel.is_demo)[0], "max": bounds(v, engine.limits, not engine.vessel.is_demo)[1], "step": v.step, "explanation": v.explanation, "location": v.location,
              "current": float((engine.adjustments or {}).get(v.key, 0.0))} for v in levers(engine.maker, engine.control)]
 
 
