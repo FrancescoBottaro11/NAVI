@@ -1,12 +1,13 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useRef, useState } from "react";
-import { Loading, Section, ErrorBox, PageHeader, Empty } from "@/components/Primitives";
+import { Fragment, useRef, useState } from "react";
+import { Loading, Section, ErrorBox, PageHeader, Empty, Modal } from "@/components/Primitives";
 import { Icon } from "@/components/Icons";
+import { ManualMeasurement } from "@/components/ManualMeasurement";
 import { api, notify, useData } from "@/lib/api";
-import { day, num } from "@/lib/format";
-import type { AppStatus, Measurement, MeasurementFile, Vessel } from "@/lib/types";
+import { day, num, signed } from "@/lib/format";
+import type { AppStatus, Measurement, MeasurementFile, Vessel, VesselDetail } from "@/lib/types";
 
 const STATUS: Record<string, string> = { imported: "Read", read: "To be confirmed", error: "Not read", discarded: "Discarded" };
 
@@ -14,6 +15,9 @@ export default function DataPage() {
   const q = useSearchParams(), { data: files, error, reload } = useData<MeasurementFile[]>("files"), { data: fleet } = useData<{ vessels: Vessel[] }>("fleet"), { data: status } = useData<AppStatus>("status");
   const [over, setOver] = useState(false), [failure, setFailure] = useState(""), [busy, setBusy] = useState(false), [chosen, setChosen] = useState(q.get("vessel") ?? ""), picker = useRef<HTMLInputElement>(null);
   const vesselId = chosen || fleet?.vessels[0]?.id, { data: measurements } = useData<Measurement[]>(vesselId ? `vessels/${vesselId}/measurements` : null);
+  const [adding, setAdding] = useState(false), [opened, setOpened] = useState(""), [removing, setRemoving] = useState<Measurement | null>(null), [problem, setProblem] = useState("");
+  const { data: vesselDetail } = useData<VesselDetail>(vesselId ? `vessels/${vesselId}` : null);
+  const change = async (f: () => Promise<unknown>) => { setProblem(""); try { await f(); notify(); } catch (e) { setProblem((e as Error).message); } };
   if (error && !files) return <ErrorBox error={error} retry={reload} />;
   if (!files || !fleet) return <Loading />;
   const upload = async (l: FileList | null) => { setFailure(""); setBusy(true); for (const x of [...(l ?? [])]) { const form = new FormData(); form.append("file", x); try { await api("files", { form }); } catch (e) { setFailure(`${x.name}: ${(e as Error).message}`); } } setBusy(false); if (picker.current) picker.current.value = ""; reload(); };
@@ -25,12 +29,19 @@ export default function DataPage() {
         <input ref={picker} type="file" hidden multiple accept=".csv,.xlsx,.txt,.tsv" onChange={(e) => upload(e.target.files)} /><Icon name="data" size={34} className="mx-auto mb-2" />
         <p className="text-lg font-semibold">{busy ? "Reading the file…" : "Drop the measurements here"}</p><p className="mb-4 text-muted">or choose them from your computer</p><button className="btn btn-solid" onClick={() => picker.current?.click()} disabled={busy}>Choose a file</button></div>
       {failure && <p role="alert" className="mb-3 rounded-md bg-red-tint px-4 py-2.5">{failure}</p>}
-      <p className="mb-9 text-[0.9375rem] text-muted"><a className="link" href="/api/v1/template.csv">Download the template to fill in</a>{demo.length > 0 && <>, or <a className="link" href={`/api/v1/sample.csv?vessel_id=${demo.find((n) => n.id === "tramontana")?.id ?? demo[0].id}`}>a sample file</a> to drop here</>}.{status && <> Files put in <code className="rounded bg-water-light px-1.5 py-0.5 text-ink [overflow-wrap:anywhere]">{status.inbox}</code> are read by themselves.</>}</p>
+      <p className="mb-9 text-[0.9375rem] text-muted"><a className="link" href="/api/v1/template.csv">Download the template to fill in</a>{demo.length > 0 && <>, or <a className="link" href={`/api/v1/sample.csv?vessel_id=${demo.find((n) => n.id === "tramontana")?.id ?? demo[0].id}`}>a sample file</a> to drop here</>}.{status && <> For daily noon reports: <a className="link" href="/api/v1/noon-template.csv">noon template</a>{vesselId && <>, <a className="link" href={`/api/v1/sample-noon.csv?vessel_id=${vesselId}`}>noon sample for the selected vessel</a></>}. Files put in <code className="rounded bg-water-light px-1.5 py-0.5 text-ink [overflow-wrap:anywhere]">{status.inbox}</code> are read by themselves.</>}</p>
       {open.length > 0 && <Section title="To check"><ul className="space-y-3">{open.map((x) => <OpenFile key={x.id} x={x} vessels={fleet.vessels} />)}</ul></Section>}
-      <Section title="Measurements" actions={<select className="field !w-auto" aria-label="Vessel" value={vesselId} onChange={(e) => setChosen(e.target.value)}>{fleet.vessels.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select>}>
-        {measurements?.length ? <div className="sheet overflow-x-auto"><table className="data-table"><thead><tr><th>Date</th><th className="num">Load</th><th className="num">Power</th><th className="num">ISO SFOC</th><th>Source</th><th>Notes</th></tr></thead><tbody>{measurements.map((m) => <tr key={m.id}><td className="whitespace-nowrap">{day(m.taken_at, true)}</td><td className="num">{num(m.load * 100)}%</td><td className="num">{num(m.power_kw)} kW</td><td className="num font-semibold">{num(m.sfoc, 1)}</td><td>{m.file_name ?? m.source}</td><td className="text-muted">{m.reliable ? "" : "doubtful data"}</td></tr>)}</tbody></table></div> : measurements ? <Empty title="This vessel has no measurements yet" /> : null}
+      <Section title="Measurements" actions={<div className="flex flex-wrap items-center gap-2">{vesselId && <button className="btn btn-outline" onClick={() => setAdding(true)}>Add measurement manually</button>}<select className="field !w-auto" aria-label="Vessel" value={vesselId} onChange={(e) => setChosen(e.target.value)}>{fleet.vessels.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select></div>}>
+        {problem && <p role="alert" className="mb-2 font-medium text-red-text">{problem}</p>}
+        {measurements?.length ? <div className="sheet overflow-x-auto"><table className="data-table"><thead><tr><th>Date</th><th className="num">Load</th><th className="num">Power</th><th className="num">ISO SFOC</th><th>Source</th><th>Notes</th></tr></thead><tbody>{measurements.map((m) => <Fragment key={m.id}><tr><td className="whitespace-nowrap"><button className="link" aria-expanded={opened === m.id} onClick={() => setOpened(opened === m.id ? "" : m.id)}>{day(m.taken_at, true)}</button></td><td className="num">{num(m.load * 100)}%</td><td className="num">{num(m.power_kw)} kW</td><td className="num font-semibold">{num(m.sfoc, 1)}</td><td>{m.file_name ?? m.source}</td><td className="text-muted">{m.flagged ? "flagged" : m.reliable ? "" : "doubtful data"}</td></tr>
+          {opened === m.id && <tr><td colSpan={6}><dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-[0.9375rem] sm:grid-cols-4">{Object.entries(m.values).map(([k, v]) => <div key={k}><dt className="field-label">{k.replace(/_/g, " ")}</dt><dd>{num(v, 2)}{m.deviations[k] !== undefined && <span className="text-muted"> ({signed(m.deviations[k], 1)})</span>}</dd></div>)}</dl>
+            {m.warnings.map((w) => <p key={w} className="mt-1 text-[0.9375rem]">{w}</p>)}
+            <div className="mt-2 flex flex-wrap gap-2"><button className="btn btn-outline" onClick={() => change(() => api(`vessels/${vesselId}/measurements/${m.id}`, { method: "PATCH", body: { flagged_unreliable: !m.flagged, flag_reason: "Flagged on the Data page" } }))}>{m.flagged ? "Remove the flag" : "Flag as unreliable"}</button><button className="btn btn-outline" onClick={() => setRemoving(m)}>Delete measurement</button></div></td></tr>}
+        </Fragment>)}</tbody></table></div> : measurements ? <Empty title="This vessel has no measurements yet" /> : null}
         {vesselId && !!measurements?.length && <a className="link mt-2 inline-block text-[0.9375rem]" href={`/api/v1/vessels/${vesselId}/measurements.csv`}>Download as CSV</a>}
       </Section>
+      {adding && vesselId && vesselDetail && <Modal title={`Add a measurement: ${vesselDetail.name}`} close={() => setAdding(false)}><ManualMeasurement vesselId={vesselId} cylinders={vesselDetail.engine_card.cylinders} done={() => setAdding(false)} /></Modal>}
+      {removing && <Modal title="Delete this measurement?" close={() => setRemoving(null)}><p>{day(removing.taken_at, true)}. What it changed in the problems and savings is taken back. It cannot be undone.</p><div className="mt-4 flex gap-2"><button className="btn btn-solid" onClick={async () => { const id = removing.id; setRemoving(null); await change(() => api(`vessels/${vesselId}/measurements/${id}`, { method: "DELETE" })); }}>Delete</button><button className="btn btn-outline" onClick={() => setRemoving(null)}>Keep it</button></div></Modal>}
       {done.length > 0 && <Section title="Files read"><ul className="sheet px-4">{done.map((x) => <li key={x.id} className="flex flex-wrap justify-between gap-x-4 border-b border-rule py-2.5 last:border-0"><span className="min-w-0 [overflow-wrap:anywhere]"><b className="font-semibold">{x.file_name}</b> <span className="text-muted">{x.outcome ?? STATUS[x.status]}</span></span><span className="text-muted">{day(x.created_at)}</span></li>)}</ul></Section>}
     </>
   );
@@ -41,9 +52,10 @@ function OpenFile({ x, vessels }: { x: MeasurementFile; vessels: Vessel[] }) {
   const load = (shop_test: boolean) => run(() => api(`files/${x.id}/import`, { body: { vessel_id: vessel, shop_test } }));
   return (
     <li className="sheet p-4"><div className="flex flex-wrap items-baseline justify-between gap-2"><b className="font-semibold [overflow-wrap:anywhere]">{x.file_name}</b></div>
-      {x.outcome && <p className="mt-1">{x.outcome}</p>}{x.notes.map((n) => <p key={n} className="mt-1 text-[0.9375rem] text-muted">{n}</p>)}{x.ignored.length > 0 && <p className="mt-1 text-[0.9375rem] text-muted">Columns I do not use: {x.ignored.join(", ")}.</p>}
-      <div className="mt-3 flex flex-wrap items-center gap-2">{x.measurements > 0 && <><select className="field !w-auto" aria-label="Which vessel is it from" value={vessel} onChange={(e) => setVessel(e.target.value)}><option value="">Choose the vessel</option>{vessels.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select>
-        <button className="btn btn-solid" disabled={!vessel || busy} onClick={() => load(false)}>{busy ? "Analysing…" : "Import the measurements"}</button>{x.measurements >= 3 && <button className="btn btn-outline" disabled={!vessel || busy} title="Values of the new engine: use these as the reference" onClick={() => load(true)}>It is the shop test</button>}</>}
+      {x.outcome && <p className="mt-1">{x.outcome}</p>}{x.notes.map((n) => <p key={n} className="mt-1 text-[0.9375rem] text-muted">{n}</p>)}{x.ignored.length > 0 && <p className="mt-2 flex flex-wrap items-center gap-1 text-[0.875rem]"><span className="text-muted">Columns I do not use:</span>{x.ignored.map((c) => <span key={c} className="rounded-md border border-land-border bg-land px-1.5">{c}</span>)}</p>}
+      {x.columns.length > 0 && <details className="mt-2" open><summary className="cursor-pointer text-[0.9375rem] font-medium">How the columns are read</summary><div className="mt-1 max-h-60 overflow-auto"><table className="data-table"><thead><tr><th>File column</th><th>NAVI reads it as</th></tr></thead><tbody>{x.columns.map((c) => <tr key={c.column}><td className="[overflow-wrap:anywhere]">{c.column}</td><td>{c.as.replace(/_/g, " ")}{c.cylinder !== null ? `, cylinder ${c.cylinder}` : ""}</td></tr>)}</tbody></table></div></details>}
+      <div className="mt-3 flex flex-wrap items-center gap-2">{x.measurements + x.noon_reports > 0 && <><select className="field !w-auto" aria-label="Which vessel is it from" value={vessel} onChange={(e) => setVessel(e.target.value)}><option value="">Choose the vessel</option>{vessels.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select>
+        <button className="btn btn-solid" disabled={!vessel || busy} onClick={() => load(false)}>{busy ? "Analysing…" : x.kind === "noon" ? "Import the noon reports" : "Import the measurements"}</button>{x.measurements >= 3 && <button className="btn btn-outline" disabled={!vessel || busy} title="Values of the new engine: use these as the reference" onClick={() => load(true)}>It is the shop test</button>}</>}
         <button className="btn btn-quiet" disabled={busy} onClick={() => run(() => api(`files/${x.id}`, { method: "DELETE" }))}>Discard</button></div>{failure && <p role="alert" className="mt-2 font-medium text-red-text">{failure}</p>}</li>
   );
 }

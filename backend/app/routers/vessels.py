@@ -64,6 +64,38 @@ def update_vessel(vessel_id: str, d: dict, db: Session = Depends(get_db)):
     return views.detail(db, v)
 
 
+@router.patch("/vessels/{vessel_id}/engine")
+def update_engine(vessel_id: str, d: dict, db: Session = Depends(get_db)):
+    v = mutations.vessel_or_404(db, vessel_id)
+    mutations.update_engine(db, v, d)
+    db.commit()
+    return views.detail(db, v)
+
+
+@router.post("/vessels/{vessel_id}/measurements", status_code=201)
+def add_measurement(vessel_id: str, d: dict, db: Session = Depends(get_db)):
+    v = mutations.vessel_or_404(db, vessel_id)
+    m = mutations.add_measurement(db, v, d)
+    db.commit()
+    return views.measurement_dict(m)
+
+
+@router.patch("/vessels/{vessel_id}/measurements/{measurement_id}")
+def flag_measurement(vessel_id: str, measurement_id: str, d: dict, db: Session = Depends(get_db)):
+    v = mutations.vessel_or_404(db, vessel_id)
+    m = mutations.measurement_or_404(db, v, measurement_id)
+    mutations.flag_measurement(db, v, m, bool(d.get("flagged_unreliable")), str(d.get("flag_reason") or ""))
+    db.commit()
+    return views.measurement_dict(m)
+
+
+@router.delete("/vessels/{vessel_id}/measurements/{measurement_id}", status_code=204)
+def delete_measurement(vessel_id: str, measurement_id: str, db: Session = Depends(get_db)):
+    v = mutations.vessel_or_404(db, vessel_id)
+    mutations.delete_measurement(db, v, mutations.measurement_or_404(db, v, measurement_id))
+    db.commit()
+
+
 @router.delete("/vessels/{vessel_id}", status_code=204)
 def delete_vessel(vessel_id: str, db: Session = Depends(get_db)):
     mutations.delete_vessel(db, mutations.vessel_or_404(db, vessel_id))

@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from datetime import date
 
+from fastapi import HTTPException
+
 from app import clock, models
+from app.errors import http_message
 from app.agent import actions, memories
 from app.agent import state as state_svc
 from app.agent.ledger import missing, refusal
@@ -269,6 +272,20 @@ def _update_vessel(c, a):
     names = {"eu_share": "Share of European voyages", "sea_days_per_year": "Sea days per year", "chief_engineer": "Chief Engineer"}
     rows = [{"name": names.get(k, k.replace("_", " ").capitalize()), "value": f"{before[k] if before[k] not in (None, '') else '—'} → {v}"} for k, v in changes.items()]
     return _proposal(c, a, "update_vessel", f"Update {vessel.name}", "vessel", vessel.id, {"changes": changes, "before": before}, vessel_id=vessel.id, details=rows)
+
+
+@tool("update_engine_limits", "Proposes to change engine data or limits: pmax, pressure_rise, t_before_tc, tc_speed, nox, nox_tier, technical_file_bounds {setting: [min, max]}, technical_file_verified, current_adjustments. Needs confirmation.", _p(("changes",), vessel=VESSEL, changes={"type": "object"}), writes=True)
+def _update_engine(c, a):
+    vessel = vessel_of(c, a)
+    changes = a.get("changes") or {}
+    if not changes:
+        raise Refused(missing("changes", question=f"Which engine data of {vessel.name} should I change?"))
+    try:
+        mutations.engine_changes(vessel, changes)
+    except HTTPException as exc:
+        raise Refused(refusal("invalid", http_message(exc) or "These values are not possible.")) from None
+    rows = [{"name": k.replace("_", " ").capitalize(), "value": str(v)} for k, v in changes.items()]
+    return _proposal(c, a, "update_engine_limits", f"Update engine data of {vessel.name}", "vessel", vessel.id, {"changes": changes}, vessel_id=vessel.id, details=rows)
 
 
 @tool("delete_vessel", "Proposes to delete a vessel with all its data. Needs confirmation and cannot be undone.", _p(("vessel",), vessel=VESSEL), writes=True)

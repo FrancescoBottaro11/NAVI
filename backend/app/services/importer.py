@@ -20,7 +20,7 @@ from app import clock, models
 from app.errors import http_error, http_message
 from app.physics import iso
 from app.physics.curves import ShopCurve
-from app.services import analysis
+from app.services import analysis, noon
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 2000
@@ -216,6 +216,8 @@ def read(file_name: str, data: bytes) -> dict:
     rows = [r for r in _table(file_name, data) if any(c not in (None, "") for c in r)]
     if not rows:
         raise http_error(422, "empty", "The file is empty.")
+    if (n := noon.header(rows)) is not None:
+        return noon.parse(rows, n, _number, _when)
     t = _header(rows)
     if t is None:  # perhaps the names are in the first column and the values beside them
         vertical = [r for r in rows if r and isinstance(r[0], str) and _recognise(r[0])]
@@ -292,10 +294,10 @@ def save_file(db: Session, file_name: str, data: bytes, *, source: str = "page",
     content = read(file_name, data)
     fingerprint = hashlib.sha256(data).hexdigest()
     already = db.query(models.ImportedFile).filter_by(fingerprint=fingerprint, status="imported").first()
-    n = len(content["measurements"])
+    n, what = (len(content["noon"]), "noon report") if content.get("kind") == "noon" else (len(content["measurements"]), "measurement")
     f = models.ImportedFile(
         id=analysis.new_id("file"), file_name=file_name[:200], source=source, fingerprint=fingerprint, content=content, status="read", chat_id=chat_id, created_at=clock.now_utc(),
-        outcome=f"{n} measurement{'' if n == 1 else 's'}, {len(content['columns'])} columns recognised" + (". This file had already been imported." if already else ""),
+        outcome=f"{n} {what}{'' if n == 1 else 's'}, {len(content['columns'])} columns recognised" + (". This file had already been imported." if already else ""),
     )
     db.add(f)
     db.flush()
@@ -303,7 +305,7 @@ def save_file(db: Session, file_name: str, data: bytes, *, source: str = "page",
 
 
 def vessel_of(db: Session, f: models.ImportedFile) -> models.Vessel | None:
-    names = {(x.get("vessel") or "").casefold() for x in f.content["measurements"]} - {""}
+    names = {(x.get("vessel") or "").casefold() for x in f.content.get("noon") or f.content["measurements"]} - {""}
     vessels = db.query(models.Vessel).all()
     found = [v for v in vessels if v.name.casefold() in names]
     if len(found) == 1:
@@ -316,6 +318,13 @@ def import_file(db: Session, f: models.ImportedFile, vessel: models.Vessel) -> d
     """Create the measurements, in date order. Rows already seen are skipped, wrong ones are reported."""
     if f.status == "imported":
         raise http_error(409, "already_imported", "This file has already been imported.")
+    if f.content.get("kind") == "noon":
+        added, skipped, errors = noon.load_days(db, vessel, f.content["noon"])
+        analysis.check_hull(db, vessel, clock.now_utc())
+        f.status = "imported" if added or skipped else "error"
+        f.outcome = f"{added} noon report{'' if added == 1 else 's'} added to {vessel.name}" + (f", {skipped} already there" if skipped else "") + ("".join(f". {e}" for e in errors[:3]))
+        db.flush()
+        return {"created": added, "skipped": skipped, "errors": errors, "vessel": vessel.name}
     created, skipped, errors = [], 0, []
     rows = sorted(enumerate(f.content["measurements"], 1), key=lambda r: r[1].get("taken_at") or "9999")
     for n, x in rows:

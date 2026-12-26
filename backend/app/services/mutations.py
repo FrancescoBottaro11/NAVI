@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,7 @@ from app.constants import DIAGNOSIS_STATES, FUELS, INTERVENTION_STATES, LOCATION
 from app.data.faults import CARDS
 from app.errors import http_error
 from app.physics import costs
+from app.physics.twin import levers
 from app.services import analysis, optimization, views
 
 # ------------------------------------------------------------------------------------------------------ snapshot and restore
@@ -28,6 +29,7 @@ def snapshot(db: Session, vessel: models.Vessel) -> dict:
         "measurements": ids(models.Measurement), "savings": ids(models.Saving),
         "diagnoses": {d.id: {**{k: getattr(d, k) for k in _DIAGNOSIS_FIELDS}, "closed": bool(d.closed_at)} for d in db.query(models.Diagnosis).filter_by(vessel_id=vessel.id)},
         "optimizations": {o.id: o.status for o in db.query(models.Optimization).filter_by(vessel_id=vessel.id)},
+        "noon": {str(r.id): [r.slip_pct, r.excess_t] for r in db.query(models.NoonReport).filter_by(vessel_id=vessel.id).order_by(models.NoonReport.day.desc()).limit(30)},
     }
 
 
@@ -37,6 +39,9 @@ def restore(db: Session, vessel: models.Vessel, s: dict) -> None:
     M, S = models.Measurement, models.Saving
     db.query(M).filter(M.vessel_id == vessel.id, M.id.not_in(s["measurements"]), M.source == "test").delete(synchronize_session=False)
     db.query(S).filter(S.vessel_id == vessel.id, S.id.not_in(s["savings"])).delete(synchronize_session=False)
+    for key, (slip, excess) in s.get("noon", {}).items():
+        if (r := db.get(models.NoonReport, int(key))) is not None:
+            r.slip_pct, r.excess_t = slip, excess
     for d in db.query(models.Diagnosis).filter_by(vessel_id=vessel.id).all():
         before = s["diagnoses"].get(d.id)
         if before is None:
@@ -126,6 +131,11 @@ def update_intervention(db: Session, i: models.Intervention, changes: dict) -> s
     vessel, d = db.get(models.Vessel, i.vessel_id), db.get(models.Diagnosis, i.diagnosis_id or "")
     if d is None or d.status == "resolved":
         return ""
+    if d.fault == "fouled_hull" and vessel.is_demo:
+        _clean_hull(db, vessel)
+        analysis.check_hull(db, vessel, clock.now_utc())
+        db.flush()
+        return "The simulated noon reports after cleaning show the speed back." if d.status == "resolved" else "The simulated noon reports still show a loss of speed."
     if d.fault == "fouled_hull":
         return "The result will show in the speed in the next noon reports: until then the problem stays open."
     if not vessel.is_demo:
@@ -141,6 +151,14 @@ def update_intervention(db: Session, i: models.Intervention, changes: dict) -> s
     if new is None:
         return "The simulated check measurement no longer sees the problem."
     return f"The simulated check measurement confirms the saving: {new.g_kwh:.1f} g/kWh less."
+
+
+def _clean_hull(db: Session, vessel: models.Vessel) -> None:
+    """Demo vessels only: the recent noon reports as they would look with a clean hull."""
+    N = models.NoonReport
+    for n, r in enumerate(db.query(N).filter_by(vessel_id=vessel.id).order_by(N.day.desc()).limit(30)):
+        if r.slip_pct is not None:
+            r.slip_pct, r.excess_t = round(1.5 + (n % 3 - 1) * 0.3, 2), 0.0
 
 
 def mark_diagnosis(db: Session, d: models.Diagnosis, status: str, note: str = "") -> None:
@@ -274,6 +292,183 @@ def delete_vessel(db: Session, vessel: models.Vessel) -> None:
     for t in (models.Measurement, models.NoonReport, models.Diagnosis, models.Intervention, models.Optimization, models.Saving, models.Report, models.VesselMessage):
         db.query(t).filter(t.vessel_id == vessel.id).delete(synchronize_session=False)
     db.delete(vessel)
+    db.flush()
+
+
+# ------------------------------------------------------------------------------------------------- engine data and limits
+
+
+ENGINE_TEXT = {"maker": 48, "model": 64, "tc_model": 64}
+ENGINE_NUMBERS = {"cylinders": (3, 20), "bore_mm": (150, 1100), "stroke_mm": (200, 3800), "mcr_kw": (300, 100_000), "mcr_rpm": (40, 1200), "tc_count": (1, 6)}
+# limit → allowed range
+LIMIT_NUMBERS = {"pmax": (60, 300), "pressure_rise": (10, 80), "t_before_tc": (300, 650), "tc_speed": (3000, 60_000), "nox": (1, 20),
+                 "baseline_backpressure_mmh2o": (0, 1000), "aux_fuel_pct": (0, 40)}
+NOX_TIERS = ("Tier I", "Tier II", "Tier III")
+TEXT_LIMITS = {"nox_tier": NOX_TIERS, "iso_pmax_mode": ("adjusted", "unadjusted"), "lng_cycle": tuple(costs.METHANE_SLIP)}
+
+
+def _number_in(data: dict, key: str, low: float, high: float) -> float:
+    try:
+        v = float(data[key])
+    except (TypeError, ValueError):
+        v = float("nan")
+    if not low <= v <= high:
+        raise http_error(422, key, f"{key.replace('_', ' ').capitalize()}: enter a number from {low:g} to {high:g}.")
+    return v
+
+
+def engine_changes(vessel: models.Vessel, data: dict) -> tuple[dict, dict, dict | None]:
+    """Check the requested changes: (engine fields, limits, onboard offsets). Nothing is written."""
+    engine, fields, limits, offsets = vessel.engine, {}, dict(vessel.engine.limits or {}), None
+    group = {v.key: v for v in levers(data.get("maker") or engine.maker, data.get("control") or engine.control)}
+    known = {*ENGINE_TEXT, *ENGINE_NUMBERS, *LIMIT_NUMBERS, *TEXT_LIMITS, "control", "firing_order", "technical_file_bounds", "technical_file_verified", "technical_file_ref", "current_adjustments"}
+    if unknown := set(data) - known:
+        raise http_error(422, "unknown_field", f"I do not know these engine data: {', '.join(sorted(unknown))}.")
+    for k, v in data.items():
+        if v is None or v == "":
+            continue
+        if k in ENGINE_TEXT:
+            fields[k] = str(v).strip()[: ENGINE_TEXT[k]]
+        elif k in ENGINE_NUMBERS:
+            n = _number_in(data, k, *ENGINE_NUMBERS[k])
+            fields[k] = n if k in ("mcr_kw", "mcr_rpm") else int(n)
+        elif k in LIMIT_NUMBERS:
+            limits[k] = _number_in(data, k, *LIMIT_NUMBERS[k])
+        elif k in TEXT_LIMITS:
+            if v not in TEXT_LIMITS[k]:
+                raise http_error(422, k, f"{k.replace('_', ' ').capitalize()}: choose between {', '.join(TEXT_LIMITS[k])}.")
+            limits[k] = v
+        elif k == "control":
+            if v not in ("electronic", "camshaft"):
+                raise http_error(422, k, "Control: electronic or camshaft.")
+            fields[k] = v
+    cylinders = fields.get("cylinders", engine.cylinders)
+    if data.get("firing_order"):
+        order = [int(x) for x in data["firing_order"]]
+        if sorted(order) != list(range(1, cylinders + 1)):
+            raise http_error(422, "firing_order", f"Firing order: list each cylinder from 1 to {cylinders} once.")
+        fields["firing_order"] = order
+    if limits.get("pmax", 1e9) <= limits.get("pressure_rise", 0):
+        raise http_error(422, "pressure_rise", "The pressure rise must be lower than the maximum peak pressure.")
+    if (bounds := data.get("technical_file_bounds")) is not None:
+        out = {}
+        for key, pair in bounds.items():
+            if key not in group:
+                raise http_error(422, "technical_file_bounds", f"This engine has no setting called {key}.")
+            low, high = float(pair[0]), float(pair[1])
+            if not (low <= 0 <= high and group[key].min <= low and high <= group[key].max):
+                raise http_error(422, "technical_file_bounds", f"{group[key].name}: give a range that includes 0, between {group[key].min:g} and {group[key].max:g}.")
+            out[key] = [low, high]
+        limits["technical_file_bounds"] = out
+    if "technical_file_ref" in data:
+        limits["technical_file_ref"] = str(data["technical_file_ref"] or "").strip()[:80]
+    if "technical_file_verified" in data:
+        limits["technical_file_verified"] = bool(data["technical_file_verified"])
+        if limits["technical_file_verified"]:
+            limits["limits_source"] = "technical_file"
+    if (current := data.get("current_adjustments")) is not None:
+        offsets = {}
+        for key, v in current.items():
+            if key not in group or not group[key].min <= float(v) <= group[key].max:
+                raise http_error(422, "current_adjustments", f"The offset for {key} is not possible on this engine.")
+            if float(v):
+                offsets[key] = float(v)
+    return fields, limits, offsets
+
+
+def update_engine(db: Session, vessel: models.Vessel, data: dict) -> None:
+    fields, limits, offsets = engine_changes(vessel, data)
+    engine = vessel.engine
+    reanalyse = any(limits.get(k) != (engine.limits or {}).get(k) for k in ("iso_pmax_mode", "baseline_backpressure_mmh2o"))
+    for k, v in fields.items():
+        setattr(engine, k, v)
+    engine.limits = limits
+    if offsets is not None:
+        engine.adjustments = offsets
+    db.flush()
+    if reanalyse:
+        M = models.Measurement
+        if (latest := db.query(M).filter_by(vessel_id=vessel.id).order_by(M.taken_at.desc()).first()) is not None:
+            analysis.record(db, vessel, latest)
+
+
+# -------------------------------------------------------------------------------------------------- measurements by hand
+
+
+MANUAL_KEYS = ("load", "power_kw", "rpm", "sfoc", "consumption", "pmax", "pcomp", "pscav", "t_exh", "t_before_tc", "t_after_tc", "tc_speed", "dp_cooler", "dp_filter",
+               "backpressure", "t_scav", "t_air", "t_water", "p_ambient", "lcv")
+_CONTEXT = {"load", "power_kw", "rpm", "t_air", "t_water", "p_ambient", "lcv"}
+
+
+def add_measurement(db: Session, vessel: models.Vessel, data: dict) -> models.Measurement:
+    from app.services import importer
+
+    def number(x, key):
+        try:
+            return float(x)
+        except (TypeError, ValueError):
+            raise http_error(422, key, f"The value of {key.replace('_', ' ')} is not a number.") from None
+
+    given = data.get("values") or {}
+    values = {k: number(v, k) for k, v in given.items() if k in MANUAL_KEYS and v not in (None, "")}
+    if any(v < 0 for k, v in values.items() if k not in ("t_air", "t_water")):
+        raise http_error(422, "negative", "Values cannot be negative.")
+    cylinders = []
+    for row in data.get("cylinders") or []:
+        c = {k: number(row[k], k) for k in ("pmax", "pcomp", "t_exh") if row.get(k) not in (None, "")}
+        if c:
+            cylinders.append({"n": int(row["n"]), **c})
+    for k in ("pmax", "pcomp", "t_exh"):
+        each = [c[k] for c in cylinders if k in c]
+        if each and k not in values:
+            values[k] = round(sum(each) / len(each), 2)
+    if data.get("pscav_gauge") and values.get("pscav") is not None:
+        values["pscav"] = round(values["pscav"] + 1.013, 3)
+    if len(set(values) - _CONTEXT) < 2 or not ({"load", "power_kw"} & set(values)):
+        raise http_error(422, "too_few", "Give the load or the power, and at least two engine readings.")
+    if values.get("load", 0) > 1.5:
+        values["load"] /= 100
+    x = {"values": values}
+    v, load = importer.complete(vessel.engine, x)
+    try:
+        when = datetime.fromisoformat(data["taken_at"]) if data.get("taken_at") else clock.now_utc()
+    except ValueError:
+        raise http_error(422, "taken_at", "The date is not valid.") from None
+    when = when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+    if when > clock.now_utc() + timedelta(days=1):
+        raise http_error(422, "taken_at", "The date is in the future.")
+    adjustments = data.get("adjustments")
+    m = models.Measurement(id=analysis.new_id("mis"), vessel_id=vessel.id, taken_at=when, source="manual", file_name="", load=load, values=v, cylinders=cylinders,
+                           adjustments={k: float(a) for k, a in adjustments.items() if float(a)} if adjustments is not None else dict(vessel.engine.adjustments or {}), created_at=clock.now_utc())
+    db.add(m)
+    db.flush()
+    analysis.record(db, vessel, m)
+    if x.get("warnings"):
+        m.analysis = {**m.analysis, "warnings": m.analysis["warnings"] + x["warnings"]}
+    return m
+
+
+def measurement_or_404(db: Session, vessel: models.Vessel, measurement_id: str) -> models.Measurement:
+    m = db.get(models.Measurement, measurement_id)
+    if m is None or m.vessel_id != vessel.id:
+        raise http_error(404, "not_found", "This measurement no longer exists.")
+    return m
+
+
+def flag_measurement(db: Session, vessel: models.Vessel, m: models.Measurement, flagged: bool, reason: str = "") -> None:
+    if bool(m.flagged_unreliable) == flagged:
+        return
+    if flagged:
+        analysis.recompute(db, vessel, m)
+    m.flagged_unreliable, m.flag_reason = flagged, reason.strip()[:200] if flagged else None
+    db.flush()
+    analysis.record(db, vessel, m)
+
+
+def delete_measurement(db: Session, vessel: models.Vessel, m: models.Measurement) -> None:
+    if not m.flagged_unreliable:
+        analysis.recompute(db, vessel, m)
+    db.delete(m)
     db.flush()
 
 

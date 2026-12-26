@@ -16,7 +16,7 @@ from app.data.glossary import ENTRIES
 from app.db import get_db
 from app.errors import http_error
 from app.physics import simulator
-from app.services import importer, mutations, views
+from app.services import importer, mutations, noon, views
 
 router = APIRouter()
 
@@ -39,9 +39,9 @@ def status(db: Session = Depends(get_db)):
 
 def _file(db: Session, f: models.ImportedFile) -> dict:
     x = f.content or {}
-    v = importer.vessel_of(db, f) if x.get("measurements") else None
+    v = importer.vessel_of(db, f) if x.get("measurements") or x.get("noon") else None
     return {"id": f.id, "file_name": f.file_name, "source": f.source, "status": f.status, "outcome": f.outcome, "created_at": f.created_at.isoformat(),
-            "measurements": len(x.get("measurements", [])), "columns": x.get("columns", []), "ignored": x.get("ignored", []), "notes": x.get("notes", []),
+            "kind": x.get("kind", "engine"), "measurements": len(x.get("measurements", [])), "noon_reports": len(x.get("noon", [])), "columns": x.get("columns", []), "ignored": x.get("ignored", []), "notes": x.get("notes", []),
             "vessel_id": v.id if v else None, "vessel": v.name if v else None}
 
 
@@ -157,6 +157,41 @@ class NewVesselMessage(BaseModel):
     diagnosis_id: str | None = None
     optimization_id: str | None = None
     text: str = Field(default="", max_length=4000)
+
+
+def _message(db: Session, m: models.VesselMessage) -> dict:
+    v = db.get(models.Vessel, m.vessel_id)
+    return {"id": m.id, "vessel_id": v.id, "vessel": v.name, "recipient": v.chief_engineer, "subject": m.subject, "text": m.body, "status": m.status,
+            "created_at": m.created_at.isoformat(), "sent_at": m.sent_at.isoformat() if m.sent_at else None}
+
+
+@router.get("/messages")
+def messages(vessel_id: str | None = None, db: Session = Depends(get_db)):
+    q = db.query(models.VesselMessage)
+    q = q.filter_by(vessel_id=vessel_id) if vessel_id else q
+    return [_message(db, m) for m in q.order_by(models.VesselMessage.created_at.desc()).limit(50)]
+
+
+@router.patch("/messages/{message_id}")
+def mark_message(message_id: str, d: dict, db: Session = Depends(get_db)):
+    m = db.get(models.VesselMessage, message_id)
+    if m is None:
+        raise http_error(404, "not_found", "This message no longer exists.")
+    if d.get("status") not in ("draft", "sent"):
+        raise http_error(422, "status", "A message is a draft or sent.")
+    m.status, m.sent_at = d["status"], clock.now_utc() if d["status"] == "sent" else None
+    db.commit()
+    return _message(db, m)
+
+
+@router.get("/noon-template.csv")
+def noon_template():
+    return _csv(noon.HEADER + "\n", "navi-noon-template.csv")
+
+
+@router.get("/sample-noon.csv")
+def noon_sample(vessel_id: str = "grecale", db: Session = Depends(get_db)):
+    return _csv(noon.sample(mutations.vessel_or_404(db, vessel_id)), "noon-sample.csv")
 
 
 @router.post("/messages")

@@ -9,6 +9,9 @@ import { useAsk } from "@/components/Shell";
 import { Icon } from "@/components/Icons";
 import { DiagnosisActions } from "@/components/DiagnosisActions";
 import { VesselForm } from "@/components/VesselForm";
+import { EngineLimits } from "@/components/EngineLimitsModal";
+import { ManualMeasurement } from "@/components/ManualMeasurement";
+import { Messages } from "@/components/Messages";
 import { EngineSchematic } from "@/components/EngineSchematic";
 import { SavingsList, DiagnosisCard, QuantityTable, Range } from "@/components/Cards";
 import { api, notify, useData } from "@/lib/api";
@@ -20,7 +23,7 @@ const CHARTS = [{ id: "sfoc", name: "SFOC" }, { id: "cost", name: "Waste" }, { i
 export default function VesselPage() {
   const { id } = useParams<{ id: string }>(), router = useRouter(), ask = useAsk();
   const { data: n, error, reload } = useData<VesselDetail>(`vessels/${id}`);
-  const [quantity, setQuantity] = useState<(typeof CHARTS)[number]["id"]>("sfoc"), [editing, setEditing] = useState(false), [removing, setRemoving] = useState(false), [failure, setFailure] = useState("");
+  const [quantity, setQuantity] = useState<(typeof CHARTS)[number]["id"]>("sfoc"), [editing, setEditing] = useState(false), [removing, setRemoving] = useState(false), [failure, setFailure] = useState(""), [limits, setLimits] = useState(false), [adding, setAdding] = useState(false);
   const { data: trend } = useData<Trend>(n?.measurement ? `vessels/${id}/trend?quantity=${quantity}` : null), { data: curve } = useData<Curve>(n ? `vessels/${id}/curve` : null);
   if (error && !n) return <ErrorBox error={error} retry={reload} />;
   if (!n) return <Loading text="Going down to the engine room…" />;
@@ -28,7 +31,8 @@ export default function VesselPage() {
   return (
     <>
       <PageHeader sea title={n.name} subtitle={<>{vesselType(n.type)}{n.year ? `, built ${n.year}` : ""}, engine {n.engine}, {num(s.mcr_kw)} kW{n.route_name && <>. {n.route_name}</>}{n.is_demo && ". Demo vessel, invented data"}.</>}
-        actions={<><button className="btn btn-outline" onClick={() => setEditing(true)}><Icon name="pencil" size={18} />Edit</button><Link className="btn btn-navi" href={`/optimize?vessel=${n.id}`}><Icon name="optimize" size={18} />Optimize</Link></>} />
+        actions={<><button className="btn btn-outline" onClick={() => setEditing(true)}><Icon name="pencil" size={18} />Edit</button><button className="btn btn-outline" onClick={() => setLimits(true)}>Engine &amp; limits</button><button className="btn btn-outline" onClick={() => setAdding(true)}>Add measurement</button><Link className="btn btn-navi" href={`/optimize?vessel=${n.id}`}><Icon name="optimize" size={18} />Optimize</Link></>} />
+      {!n.is_demo && !s.limits.technical_file_verified && <p className="mb-4"><button className="rounded-md border border-land-border bg-land px-3 py-1.5 text-[0.9375rem] font-semibold" onClick={() => setLimits(true)}>Generic limits: enter Technical File</button></p>}
       {n.notes && <p className="mb-6 rounded-md bg-land px-4 py-2.5">{n.notes}</p>}
       <div className="sheet mb-7 p-4 sm:p-6"><EngineSchematic cylinders={s.cylinders} order={s.firing_order} rpm={n.rpm} faults={n.diagnoses} />
         <p className="mt-2 text-center text-[0.9375rem] text-muted">{n.diagnoses.length ? `In red: ${n.diagnoses.map((d) => d.name.toLowerCase()).join(", ")}.` : m ? "No part shows a problem." : "The engine stays still until a measurement arrives."}</p></div>
@@ -50,6 +54,9 @@ export default function VesselPage() {
         {n.savings.items.length > 0 && <Section title="Verified savings"><div className="sheet px-4 py-2"><SavingsList savings={n.savings} /></div></Section>}
       </>}
       <div className="no-print flex flex-wrap items-center gap-2 border-t border-rule pt-5"><button className="btn btn-quiet" onClick={() => ask("Create the report of this vessel")}>Create the report</button><button className="btn btn-quiet" onClick={() => setRemoving(true)}>Delete the vessel</button></div>
+      <Messages vesselId={n.id} />
+      {limits && <Modal title="Engine and limits" close={() => setLimits(false)}><EngineLimits vessel={n} done={() => setLimits(false)} /></Modal>}
+      {adding && <Modal title={`Add a measurement: ${n.name}`} close={() => setAdding(false)}><ManualMeasurement vesselId={n.id} cylinders={s.cylinders} done={() => setAdding(false)} /></Modal>}
       {editing && <Modal title="Edit vessel" close={() => setEditing(false)}><VesselForm vessel={n} done={() => setEditing(false)} /></Modal>}
       {removing && <Modal title={`Delete ${n.name}?`} close={() => setRemoving(false)}><p>Measurements, problems, interventions and settings of this vessel are lost. It cannot be undone.</p>{failure && <p role="alert" className="mt-2 text-red-text">{failure}</p>}<div className="mt-5 flex gap-2"><button className="btn btn-solid" onClick={async () => { try { await api(`vessels/${n.id}`, { method: "DELETE" }); router.push("/fleet"); notify(); } catch (e) { setFailure((e as Error).message); } }}>Delete the vessel</button><button className="btn btn-outline" onClick={() => setRemoving(false)}>Keep it</button></div></Modal>}
     </>

@@ -43,6 +43,10 @@ Two consumption corrections are used, chosen per engine (`iso_pmax_mode`; defaul
 | Measurements used by the search | within ±10% load; the nearest up to ±25% with doubled uncertainty | Design choice |
 | Optimiser safety | Bonferroni bound at least 97.5% to try and to advise; permanent real-vessel setting needs 0.15 g/kWh proven at 95% | **Estimate** |
 | Uncertainty floor | 25% of the expected drift while there are fewer than 2d+3 points | **Estimate** |
+| Speed loss when the noon report gives none | cube law around the service speed, taken at 75% load | ISO 19030-3 style approximation; reference load an **estimate** |
+| Days used for the hull | last 30 days, 12 h under way, Beaufort ≤ 4 (≤ 5 if fewer than 7), draught within 15% of the median; at least 7 | **Estimate** |
+| Hull cleaning confirmed | at least 2 points of speed won back | **Estimate** |
+| Verified saving | up to 3 readings before and after within ±10% load; 95% range ±1.96 σ √(1/n₁+1/n₂); confirmed when the lower 90% bound passes 0.2 g/kWh, or two or more readings average 0.4 g/kWh | **Estimate** |
 | **How much each fault moves each value** | the whole signature table | **Estimate** |
 | **Measurement uncertainty, fault frequency, job duration** | | **Estimate** |
 

@@ -51,7 +51,7 @@ def _rating(vessel: models.Vessel, rows: list) -> tuple[dict | None, str | None]
     if vessel.type not in costs.CII_TYPES:
         return None, f"CII reference line not defined for vessel type '{vessel.type.replace('_', ' ')}'."
     if not vessel.dwt or len(rows) <= 30:
-        return None, "A CII estimate needs the deadweight and more than 30 noon reports this year."
+        return None, "A CII estimate needs the deadweight." if not vessel.dwt else f"CII estimate requires ≥ 30 noon-report days (currently {len(rows)})."
     aux, assumed = aux_fuel_pct(vessel), [r for r in rows if r.total_fuel_t is None]
     fuel_t = sum(r.total_fuel_t if r.total_fuel_t is not None else r.consumption_t * (1 + aux / 100) for r in rows)
     rating = costs.cii(vessel.type, vessel.dwt, vessel.fuel, fuel_t, sum(r.miles for r in rows), clock.today().year)
@@ -161,7 +161,8 @@ def savings(db: Session, vessel_id: str | None = None, p: dict | None = None) ->
         days = (clock.today() - r.since).days * vessel.sea_days_per_year / 365
         usd = r.t_day * cost_per_tonne(vessel, p)
         items.append({"id": r.id, "vessel_id": r.vessel_id, "vessel": vessel.name, "description": r.description, "source": r.source, "g_kwh": r.g_kwh, "t_day": r.t_day, "usd_day": round(usd), "since": r.since.isoformat(),
-                      "t_so_far": round(r.t_day * days, 1), "usd_so_far": round(usd * days), "simulated": vessel.is_demo})
+                      "t_so_far": round(r.t_day * days, 1), "usd_so_far": round(usd * days), "simulated": vessel.is_demo,
+                      "status": r.confidence_status or "confirmed", "ci_95": r.ci_95_g_kwh, "n_before": r.n_before, "n_after": r.n_after})
     return {"items": items, "usd_day": sum(v["usd_day"] for v in items), "usd_so_far": sum(v["usd_so_far"] for v in items), "t_so_far": round(sum(v["t_so_far"] for v in items), 1)}
 
 
@@ -217,11 +218,11 @@ def cylinders(m: models.Measurement) -> list[dict]:
 def measurement_dict(m: models.Measurement) -> dict:
     return {"id": m.id, "vessel_id": m.vessel_id, "taken_at": m.taken_at.isoformat(), "source": m.source, "file_name": m.file_name, "load": m.load, "power_kw": m.values.get("power_kw"),
             "sfoc": m.analysis.get("iso", {}).get("sfoc"), "excess_g": m.analysis.get("excess_g"), "reliable": m.analysis.get("reliable"), "warnings": m.analysis.get("warnings", []),
-            "adjustments": m.adjustments, "ambient": [{"name": n, "value": m.values[k], "unit": u} for k, (n, u) in AMBIENT.items() if m.values.get(k) is not None]}
+            "adjustments": m.adjustments, "flagged": bool(m.flagged_unreliable), "flag_reason": m.flag_reason, "values": m.values, "cylinders": m.cylinders, "iso": m.analysis.get("iso", {}), "deviations": m.analysis.get("deviations", {}), "ambient": [{"name": n, "value": m.values[k], "unit": u} for k, (n, u) in AMBIENT.items() if m.values.get(k) is not None]}
 
 
 def lever_dicts(engine: models.Engine) -> list[dict]:
-    return [{"key": v.key, "name": v.name, "unit": v.unit, "min": bounds(v, engine.limits, not engine.vessel.is_demo)[0], "max": bounds(v, engine.limits, not engine.vessel.is_demo)[1], "step": v.step, "explanation": v.explanation, "location": v.location,
+    return [{"key": v.key, "name": v.name, "unit": v.unit, "min": bounds(v, engine.limits, not engine.vessel.is_demo)[0], "max": bounds(v, engine.limits, not engine.vessel.is_demo)[1], "step": v.step, "panel": [v.min, v.max], "explanation": v.explanation, "location": v.location,
              "current": float((engine.adjustments or {}).get(v.key, 0.0))} for v in levers(engine.maker, engine.control)]
 
 

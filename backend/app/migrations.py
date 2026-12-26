@@ -18,9 +18,12 @@ from sqlalchemy.schema import CreateIndex, CreateTable
 
 logger = logging.getLogger(__name__)
 
-VERSION = 4
+VERSION = 6
 # Columns added after version 2: (table, column, SQL type). All nullable, so older rows need nothing.
-ADDED = [("noon_reports", "total_fuel_t", "FLOAT"), ("engines", "baseline_epoch_at", "DATETIME")]
+ADDED = [("noon_reports", "total_fuel_t", "FLOAT"), ("engines", "baseline_epoch_at", "DATETIME"),
+         ("noon_reports", "draft_m", "FLOAT"), ("measurements", "flagged_unreliable", "BOOLEAN"), ("measurements", "flag_reason", "VARCHAR(200)"),
+         ("savings", "confidence_status", "VARCHAR(16)"), ("savings", "ci_95_g_kwh", "FLOAT"), ("savings", "n_before", "INTEGER"), ("savings", "n_after", "INTEGER"),
+         ("vessel_messages", "sent_at", "DATETIME")]
 
 
 class MigrationError(RuntimeError):

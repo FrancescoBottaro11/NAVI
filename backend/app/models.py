@@ -104,6 +104,8 @@ class Measurement(Base):
     analysis: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     adjustments: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)  # in use when the measurement was taken
     fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)  # against double imports
+    flagged_unreliable: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)  # set by a person
+    flag_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
 
 
@@ -123,6 +125,7 @@ class NoonReport(Base):
     excess_t: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)  # tonnes above the new engine
     wind_beaufort: Mapped[int | None] = mapped_column(Integer, nullable=True)
     slip_pct: Mapped[float | None] = mapped_column(Float, nullable=True)  # hull speed loss, %
+    draft_m: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class Diagnosis(Base):
@@ -206,6 +209,10 @@ class Saving(Base):
     g_kwh: Mapped[float] = mapped_column(Float, nullable=False)
     t_day: Mapped[float] = mapped_column(Float, nullable=False)
     since: Mapped[date] = mapped_column(Date, nullable=False)
+    confidence_status: Mapped[str | None] = mapped_column(String(16), nullable=True)  # confirmed | provisional
+    ci_95_g_kwh: Mapped[float | None] = mapped_column(Float, nullable=True)
+    n_before: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    n_after: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class Report(Base):
@@ -228,8 +235,9 @@ class VesselMessage(Base):
     vessel_id: Mapped[str] = _vessel_fk(nullable=False, index=True)
     subject: Mapped[str] = mapped_column(String(200), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
-    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")  # draft | delivered
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")  # draft | sent
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
 class Setting(Base):

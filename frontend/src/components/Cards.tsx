@@ -98,7 +98,7 @@ export function QuantityTable({ items }: { items: Quantity[] }) {
 }
 export function SavingsList({ savings }: { savings: Savings }) {
   if (!savings.items.length) return <p className="text-muted">No verified savings yet.</p>;
-  return <ul>{savings.items.map((v) => <li key={v.id} className="flex items-baseline justify-between gap-4 border-b border-rule py-2 last:border-0"><span className="min-w-0"><VesselName id={v.vessel_id} name={v.vessel} className="text-lg" /> <span className="text-muted">{v.description}{v.simulated ? " (simulated)" : ""}</span></span><span className="whitespace-nowrap font-semibold text-green-text">{usd(v.usd_day)} a day</span></li>)}</ul>;
+  return <ul>{savings.items.map((v) => <li key={v.id} className="flex items-baseline justify-between gap-4 border-b border-rule py-2 last:border-0"><span className="min-w-0"><VesselName id={v.vessel_id} name={v.vessel} className="text-lg" /> <span className="text-muted">{v.description}{v.simulated ? " (simulated)" : ""}</span></span><span className="whitespace-nowrap font-semibold text-green-text">{usd(v.usd_day)} a day{v.status === "provisional" && <span className="block text-right text-[0.8125rem] font-normal text-muted">Provisional: {num(v.g_kwh, 1)} ± {num(v.ci_95 ?? 0, 1)} g/kWh, 1 reading. Confirm with a second.</span>}</span></li>)}</ul>;
 }
 export function DraftMessage({ m }: { m: VesselMessage }) {
   const [copied, setCopied] = useState(false);

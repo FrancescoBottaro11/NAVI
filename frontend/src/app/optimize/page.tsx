@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { Loading, Section, ErrorBox, Modal, VesselName, Choices, Money, PageHeader, Empty } from "@/components/Primitives";
 import { EngineChart } from "@/components/EngineChart";
 import { Mascot } from "@/components/Brand";
+import { ManualMeasurement } from "@/components/ManualMeasurement";
+import Link from "next/link";
 import { Limits, DraftMessage, Settings } from "@/components/Cards";
 import { api, notify, useData, type ApiError } from "@/lib/api";
 import { day, num, signed, usd } from "@/lib/format";
@@ -55,10 +57,11 @@ function Bench({ id }: { id: string }) {
             <p className="mt-4 font-narrow text-[0.9375rem] text-muted">{STATUS[o.status] ?? o.status}{o.applied_at ? `, ${day(o.applied_at, true)}` : ""}</p>
             {o.verified_saving_g_kwh !== null && <p className="mt-1 font-semibold text-green-text">Measured afterwards: {num(o.verified_saving_g_kwh, 1)} g/kWh less{o.simulated ? " (simulated)" : ""}</p>}
             {o.chart?.warnings?.map((a) => <p key={a} className="mt-3 rounded-md bg-land px-3 py-2 text-[0.9375rem]">{a}</p>)}
+            {(o.changes || o.chart?.next_trial) && <p className="mt-3"><Link className="link" href={`/vessels/${id}/sheet/${o.id}`}>Open the Chief Engineer sheet</Link></p>}
             {o.changes && <div className="mt-4 flex flex-wrap gap-2">{(o.status === "calculated" || o.status === "proposed") && o.latest && <button className="btn btn-solid" onClick={() => setConfirm(true)} disabled={!!busy}>{o.simulated ? "Apply" : "Adopt verified setting"}</button>}<button className="btn btn-outline" onClick={async () => { try { setMessage(await api("messages", { body: { vessel_id: id, optimization_id: o.id } })); } catch (e) { setError(e as ApiError); } }}>Draft a message</button></div>}
           </div>
         </div>
-        {o.chart?.next_trial && <TrialStep o={o} />}
+        {o.chart?.next_trial && <TrialStep o={o} cylinders={vessel.engine_card.cylinders} />}
         <div className="mt-9 grid gap-x-10 lg:grid-cols-2">
           <Section title="How far from the limits" note="The black line is the engine limit, the sand area is forbidden, the thin line is the 95% range of the prediction."><Limits constraints={o.constraints} /></Section>
           {!!o.steps?.length && <Section title="For the Chief Engineer"><ol className="list-decimal space-y-2 pl-5 marker:font-semibold">{o.steps.map((p) => <li key={p}>{p}</li>)}</ol></Section>}
@@ -72,14 +75,16 @@ function Bench({ id }: { id: string }) {
 }
 
 /** Real vessels: the next safe step to try on board, separate from any recommendation. */
-function TrialStep({ o }: { o: Optimization }) {
-  const [open, setOpen] = useState(false), t = o.chart!.next_trial!;
+function TrialStep({ o, cylinders }: { o: Optimization; cylinders: number }) {
+  const [open, setOpen] = useState(false), [logging, setLogging] = useState(false), t = o.chart!.next_trial!;
   return (
     <Section title={`Safe trial step ${t.number}`} note="A trial to learn how this engine responds. It is not a setting to adopt.">
       <div className="rounded-md border border-land-border bg-land/40 p-4">
         <Settings items={t.moves.filter((m) => m.from !== m.to) as never} to="Trial" />
         <p className="mt-3 text-[0.9375rem]">Expected consumption change <b className="font-semibold">{signed(t.expected_sfoc_delta, 1)} ± {num(t.uncertainty_95, 1)} g/kWh</b>. Chance of staying within all limits: <b className="font-semibold">{t.safety >= 0.99 ? "over 99%" : `at least ${num(t.safety * 100)}%`}</b>.</p>
         {open ? <ol className="mt-3 list-decimal space-y-2 pl-5 marker:font-semibold">{o.trial_steps?.map((p) => <li key={p}>{p}</li>)}</ol> : <button className="btn btn-solid mt-3" onClick={() => setOpen(true)}>Start safe trial step {t.number}</button>}
+        {" "}<button className="btn btn-outline mt-3" onClick={() => setLogging(true)}>Log trial result</button>
+        {logging && <Modal title="Log the trial result" close={() => setLogging(false)}><ManualMeasurement vesselId={o.vessel_id} cylinders={cylinders} adjustments={Object.fromEntries(t.moves.filter((m) => m.to).map((m) => [m.key, m.to]))} done={() => setLogging(false)} /></Modal>}
       </div>
     </Section>
   );

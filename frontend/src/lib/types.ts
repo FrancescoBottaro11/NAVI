@@ -13,15 +13,15 @@ export type Diagnosis = {
   id: string; vessel_id: string; vessel: string; fault: string; name: string; cylinder: number | null; family: string; match: string; confidence: number; severity: string; status: string; g_kwh: number; cost: Waste; plain: string; why_fuel: string;
   check: string; remedy: string; location: string; duration: string; urgency: string; adjustable: boolean; evidence: Evidence[]; note: string; opened_at: string; closed_at: string | null; interventions: unknown[];
 };
-export type Lever = { key: string; name: string; unit: string; min: number; max: number; step: number; explanation: string; location: string; current: number };
-export type Measurement = { id: string; vessel_id: string; taken_at: string; source: string; file_name: string | null; load: number; power_kw: number; sfoc: number | null; excess_g: number; reliable: boolean; warnings: string[]; ambient: { name: string; value: number; unit: string }[] };
+export type Lever = { key: string; name: string; unit: string; min: number; max: number; step: number; explanation: string; location: string; current: number; panel: [number, number] };
+export type Measurement = { id: string; vessel_id: string; taken_at: string; source: string; file_name: string | null; load: number; power_kw: number; sfoc: number | null; excess_g: number; reliable: boolean; warnings: string[]; ambient: { name: string; value: number; unit: string }[]; flagged: boolean; flag_reason: string | null; iso: Record<string, number>; deviations: Record<string, number>; values: Record<string, number>; adjustments: Record<string, number> };
 export type Quantity = { key: string; name: string; unit: string; delta_unit: string; decimals: number; raw: number; iso: number; expected: number | null; delta: number | null; delta_decimals: number; status: string; explanation: string };
 export type Cylinder = { n: number } & Record<string, number | string | null>;
-export type SavingItem = { id: string; vessel_id: string; vessel: string; description: string; source: string; g_kwh: number; t_day: number; usd_day: number; since: string; t_so_far: number; usd_so_far: number; simulated: boolean };
+export type SavingItem = { id: string; vessel_id: string; vessel: string; description: string; source: string; g_kwh: number; t_day: number; usd_day: number; since: string; t_so_far: number; usd_so_far: number; simulated: boolean; status: string; ci_95: number | null; n_before: number | null; n_after: number | null };
 export type Savings = { items: SavingItem[]; usd_day: number; usd_so_far: number; t_so_far: number };
 export type VesselDetail = Vessel & {
   notes: string; aux_fuel_pct: number; lng_cycle: string; eu_share: number; sea_days_per_year: number;
-  engine_card: { maker: string; model: string; cylinders: number; bore_mm: number | null; stroke_mm: number | null; mcr_kw: number; mcr_rpm: number; control: string; tc_model: string; tc_count: number; firing_order: number[]; limits: Record<string, number> };
+  engine_card: { maker: string; model: string; cylinders: number; bore_mm: number | null; stroke_mm: number | null; mcr_kw: number; mcr_rpm: number; control: string; tc_model: string; tc_count: number; firing_order: number[]; limits: Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
   levers: Lever[]; measurement: Measurement | null; quantities: Quantity[]; cylinders: Cylinder[]; rpm: number | null; explained_g: number; diagnoses: Diagnosis[]; closed_diagnoses: Diagnosis[]; savings: Savings; slip_pct: number | null;
 };
 export type Trend = { vessel_id: string; vessel: string; key: string; name: string; unit: string; decimals: number; reference: number | null; relative: boolean; points: { at: string; value: number; load?: number; reliable?: boolean }[] };
@@ -44,7 +44,7 @@ export type Card = { type: string; data: any };
 export type Attachment = { id: string; file_name?: string; measurements?: number };
 export type Message = { id: string; role: "user" | "navi"; text: string; created_at: string; sources: { label: string; href: string | null }[]; cards: Card[]; actions: Action[]; followups: string[]; attachments: Attachment[]; from_page: unknown; outcomes: unknown[] };
 export type ChatSummary = { id: string; title: string; is_main: boolean; updated_at: string; preview: string | null };
-export type MeasurementFile = { id: string; file_name: string; source: string; status: string; outcome: string | null; created_at: string; measurements: number; columns: unknown[]; ignored: string[]; notes: string[]; vessel_id: string | null; vessel: string | null };
+export type MeasurementFile = { id: string; file_name: string; source: string; status: string; outcome: string | null; created_at: string; measurements: number; kind: "engine" | "noon"; noon_reports: number; columns: { column: string; as: string; cylinder: number | null }[]; ignored: string[]; notes: string[]; vessel_id: string | null; vessel: string | null };
 export type AppStatus = { mode: string; model: string; ready: boolean; name: string; last_file: string | null; inbox: string; to_confirm: number };
-export type VesselMessage = { vessel: string; recipient: string; subject: string; text: string };
+export type VesselMessage = { id: string; status?: string; sent_at?: string | null; created_at?: string; vessel: string; recipient: string; subject: string; text: string };
 export type PageContext = { page: string; vessel_id?: string | null };

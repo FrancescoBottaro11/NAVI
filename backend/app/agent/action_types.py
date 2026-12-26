@@ -139,6 +139,12 @@ def _update_vessel(db, r):
     return f"I have updated {v.name}."
 
 
+def _update_engine(db, r):
+    v = _vessel(db, r)
+    mutations.update_engine(db, v, r.params["changes"])
+    return f"I have updated the engine data of {v.name}."
+
+
 def _check_update(db, r):
     v = db.get(models.Vessel, r.vessel_id or "")
     if v is None:
@@ -188,6 +194,7 @@ TYPES: dict[str, ActionType] = {
     "import_file": ActionType(CONFIRM, "Import the file", ("data", "fleet", "diagnoses"), run=_import, supersedable=True),
     "create_vessel": ActionType(CONFIRM, "Add the vessel", ("fleet",), run=_create_vessel, supersedable=True),
     "update_vessel": ActionType(CONFIRM, "Update the vessel", ("fleet",), run=_update_vessel, preconditions=(_check_update,), supersedable=True),
+    "update_engine_limits": ActionType(CONFIRM, "Update the engine data", ("fleet",), run=_update_engine, supersedable=True),
     "delete_vessel": ActionType(CONFIRM, "Delete the vessel", ("fleet", "diagnoses", "interventions", "reports"), run=_delete_vessel),
     "delete_intervention": ActionType(CONFIRM, "Delete the intervention", ("interventions", "diagnoses"), run=_delete_intervention, preconditions=(_check_intervention,)),
     "forget": ActionType(CONFIRM, "Forget", ("memories",), run=_forget),
