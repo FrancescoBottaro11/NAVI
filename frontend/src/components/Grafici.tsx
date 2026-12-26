@@ -22,7 +22,7 @@ export function tacche(min: number, max: number, quante = 4): number[] {
   for (let v = Math.ceil(min / passo - 1e-9) * passo; v <= max + passo * 1e-6; v += passo) out.push(Number(v.toFixed(6)));
   return out;
 }
-const decimali = (t: number[]) => (t.length > 1 ? Math.max(0, Math.min(3, -Math.floor(Math.log10(Math.abs(t[1] - t[0])) + 1e-9))) : 0);
+export const decimali = (t: number[]) => (t.length > 1 ? Math.max(0, Math.min(3, -Math.floor(Math.log10(Math.abs(t[1] - t[0])) + 1e-9))) : 0);
 
 export function Cartiglio({ x, w, righe, titolo }: { x: number; w: number; titolo: string; righe: { nome: string; valore: string; colore?: string }[] }) {
   return (

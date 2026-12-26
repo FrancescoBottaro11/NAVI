@@ -145,7 +145,7 @@
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media print {
   .non-stampare { display: none !important; }
-  body { background: white; }
+  body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .schermo { height: auto; }
   .scorre { overflow: visible !important; height: auto !important; }
   .foglio, .cornice { break-inside: avoid; }

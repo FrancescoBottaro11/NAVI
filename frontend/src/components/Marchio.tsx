@@ -1,13 +1,12 @@
 export function Marchio({ grande = false }: { grande?: boolean }) {
   const h = grande ? 34 : 22;
   return (
-    <svg viewBox="0 0 118 30" height={h} role="img" aria-label="Navi" className="block">
-      <g fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinejoin="miter" strokeLinecap="butt">
-        <path d="M3 26V5.5L19 24.500V4" /><path d="M29 26 38.5 5.5 48 26" />
-        <path d="M81 4 90.5 24.5 100 4" /><path d="M110 4v22" />
+    <svg viewBox="0 0 132 30" height={h} role="img" aria-label="Navi" className="block">
+      <circle cx="16" cy="15" r="9.4" fill="none" stroke="var(--magenta)" strokeWidth="3.4" />
+      <path d="M0 15h32" stroke="currentColor" strokeWidth="3.4" />
+      <g fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinejoin="miter" strokeMiterlimit="8">
+        <path d="M46 26V7l17 16V4" /><path d="M71 26 81 6l10 20" /><path d="M95 4l10 20 10-20" /><path d="M125 4v22" />
       </g>
-      <circle cx="65" cy="15" r="9" fill="none" stroke="var(--magenta)" strokeWidth="3.2" />
-      <path d="M50.5 15h29" stroke="currentColor" strokeWidth="3.2" />
     </svg>
   );
 }

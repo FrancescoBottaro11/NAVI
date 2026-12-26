@@ -35,7 +35,7 @@ export function Numero({ v, dec = 0, unita, className = "text-3xl", più = false
   );
 }
 export function Soldi({ v, periodo = "al giorno", className = "text-3xl" }: { v: number; periodo?: string; className?: string }) {
-  return <span className={`font-semibold leading-none ${className}`}>{usd(v)}<span className="ml-1 text-[0.5em] font-medium text-tenue">{periodo}</span></span>;
+  return <span className={`font-semibold leading-none ${className}`}>{usd(v)}<span className="ml-1 inline-block text-[0.5em] font-medium text-tenue">{periodo}</span></span>;
 }
 
 export function Testata({ titolo, sotto, azioni, mare = false }: { titolo: ReactNode; sotto?: ReactNode; azioni?: ReactNode; mare?: boolean }) {
@@ -78,8 +78,8 @@ export function NomeNave({ id, nome, className = "text-xl" }: { id: string; nome
 }
 export function Scelte<T extends string>({ voci, scelta, cambia, nome }: { voci: { id: T; nome: string }[]; scelta: T; cambia: (v: T) => void; nome: string }) {
   return (
-    <div role="radiogroup" aria-label={nome} className="flex max-w-full gap-1 overflow-x-auto rounded-lg border border-riga bg-foglio p-1">
-      {voci.map((v) => <button key={v.id} role="radio" aria-checked={v.id === scelta} onClick={() => cambia(v.id)} className={`min-h-8 whitespace-nowrap rounded-md px-3 py-1 text-[0.9375rem] font-medium transition-colors ${v.id === scelta ? "bg-ink text-carta" : "text-tenue hover:bg-acqua-chiara hover:text-ink"}`}>{v.nome}</button>)}
+    <div role="radiogroup" aria-label={nome} className="relative flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-riga bg-foglio p-1">
+      {voci.map((v) => <button key={v.id} ref={v.id === scelta ? (b) => { const p = b?.parentElement; if (b && p && (b.offsetLeft < p.scrollLeft || b.offsetLeft + b.offsetWidth > p.scrollLeft + p.clientWidth)) p.scrollLeft = b.offsetLeft - 40; } : undefined} role="radio" aria-checked={v.id === scelta} onClick={() => cambia(v.id)} className={`min-h-8 whitespace-nowrap rounded-md px-3 py-1 text-[0.9375rem] font-medium transition-colors ${v.id === scelta ? "bg-ink text-carta" : "text-tenue hover:bg-acqua-chiara hover:text-ink"}`}>{v.nome}</button>)}
     </div>
   );
 }

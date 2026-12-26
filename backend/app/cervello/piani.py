@@ -446,7 +446,11 @@ def p_simula(c: Ctx, i: Intento):
         t2 = cosa + f"il motore consumerebbe circa **{n(abs(d), 1)} g/kWh {'in meno' if d < 0 else 'in più'}**: {usd(r['risparmio']['usd_giorno'])} al giorno {'risparmiati' if d < 0 else 'persi'}."
     rotti = [x for x in r["vincoli"] if not x["ok"]]
     if rotti:
-        t2 += f"\n\n**Non farlo:** si supera il limite di {elenco([mi(x['nome']) + (f' ({n(x["dopo"], 1)} contro {n(x["limite"], 1)} {x["unita"]})' if round(x["dopo"], 1) != round(x["limite"], 1) else " (di pochissimo)") for x in rotti])}."
+        voci = []
+        for x in rotti:
+            dopo, limite = round(x["dopo"], 1), round(x["limite"], 1)
+            voci.append(mi(x["nome"]) + (f" ({n(dopo, 1)} contro {n(limite, 1)} {x['unita']})" if dopo != limite else " (di pochissimo)"))
+        t2 += f"\n\n**Non farlo:** si supera il limite di {elenco(voci)}."
     else:
         t2 += " I limiti del motore sarebbero rispettati."
     return Risposta(t2 + " È una stima del modello fisico, non una prova a bordo. Vuoi che cerchi la combinazione migliore?", [f"Ottimizza la {r['nave']}"], offerta={"intento": "ottimizza", "dati": {"nave": r["nave_id"], "nome": r["nave"]}})

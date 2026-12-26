@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Attesa, Blocco, Errore, Finestra, NomeNave, Numero, Scelte, Soldi, Testata, Vuoto } from "@/components/Base";
+import { Attesa, Blocco, Errore, Finestra, NomeNave, Scelte, Soldi, Testata, Vuoto } from "@/components/Base";
 import { CartaMotore } from "@/components/CartaMotore";
 import { Mascotte } from "@/components/Marchio";
 import { Limiti, Messaggio, Regolazioni } from "@/components/Schede";
@@ -48,7 +48,7 @@ function Banco({ id }: { id: string }) {
           <CartaMotore key={o.id} o={o} />
           <div>
             {o.cambia ? <><div className="etichetta">Risparmio previsto</div><Soldi v={o.risparmio.usd_giorno} className="text-[2.6rem] text-verde-testo" />
-              <p className="mt-2 text-tenue"><Numero v={o.risparmio_g_kwh} dec={1} className="text-base" /> g/kWh in meno (±{num(o.incertezza_g_kwh, 1)}), {usd(o.risparmio.usd_anno)} l&apos;anno, al {num(o.carico * 100)}% di carico.</p><div className="mt-4"><Regolazioni voci={o.regolazioni} /></div></>
+              <p className="mt-2 text-tenue"><b className="font-semibold text-ink">{num(o.risparmio_g_kwh, 1)}</b> g/kWh in meno (±{num(o.incertezza_g_kwh, 1)}), {usd(o.risparmio.usd_anno)} l&apos;anno, al {num(o.carico * 100)}% di carico.</p><div className="mt-4"><Regolazioni voci={o.regolazioni} /></div></>
               : <><h2 className="text-xl font-semibold">Va già bene così</h2><p className="mt-1">Al {num(o.carico * 100)}% di carico non trovo regolazioni che facciano risparmiare in modo sicuro.</p></>}
             <p className="mt-4 font-stretta text-[0.9375rem] text-tenue">{STATI[o.stato] ?? o.stato}{o.applicata_il ? `, ${giorno(o.applicata_il, true)}` : ""}</p>
             {o.risparmio_verificato_g_kwh !== null && <p className="mt-1 font-semibold text-verde-testo">Misurato dopo: {num(o.risparmio_verificato_g_kwh, 1)} g/kWh in meno{o.simulata ? " (simulato)" : ""}</p>}

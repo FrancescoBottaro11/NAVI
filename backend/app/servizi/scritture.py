@@ -234,6 +234,12 @@ def modifica_nave(db: Session, nave: models.Nave, cambi: dict) -> None:
 
 
 def elimina_nave(db: Session, nave: models.Nave) -> None:
+    # Le azioni in chat su questa nave si chiudono: non c'è più niente da annullare o confermare, e rifarle non è un doppione
+    ora = tempo.ora_utc()
+    for a in db.query(models.Azione).filter(models.Azione.nave_id == nave.id, models.Azione.stato.in_(("eseguita", "confermata", "in_attesa"))):
+        a.chiave_operazione, a.scade_il = None, ora
+        if a.stato == "in_attesa":
+            a.stato, a.esito_codice, a.decisa_il, a.origine_decisione = "scaduta", "scaduta", ora, "sistema"
     for t in (models.Misura, models.RapportoGiornaliero, models.Diagnosi, models.Intervento, models.Ottimizzazione, models.Risparmio, models.Rapporto, models.MessaggioBordo):
         db.query(t).filter(t.nave_id == nave.id).delete(synchronize_session=False)
     db.delete(nave)

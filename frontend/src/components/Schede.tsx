@@ -28,13 +28,13 @@ export function Classifica({ navi, max }: { navi: Nave[]; max?: number }) {
   );
 }
 
-export function SchedaDiagnosi({ d, compatta = false, children }: { d: Diagnosi; compatta?: boolean; children?: React.ReactNode }) {
+export function SchedaDiagnosi({ d, compatta = false, senzaNave = false, children }: { d: Diagnosi; compatta?: boolean; senzaNave?: boolean; children?: React.ReactNode }) {
   const cima = Math.max(...d.prove.map((p) => p.peso), 1);
   return (
-    <article>
+    <article className="@container">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-        <div className="min-w-0"><NomeNave id={d.nave_id} nome={d.nave} className="text-lg" />
-          <h3 className="text-lg font-semibold leading-snug">{d.nome}{d.cilindro ? `, cilindro ${d.cilindro}` : ""}</h3></div>
+        <div className="min-w-0">{!senzaNave && <NomeNave id={d.nave_id} nome={d.nave} className="text-lg" />}
+          <h3 className="text-lg font-semibold leading-snug">{d.nome}</h3></div>
         <div className="flex items-center gap-2 pt-1"><Gravita livello={d.gravita} />{d.stato === "in_lavorazione" && <span className="segno text-tenue">In lavorazione</span>}</div>
       </div>
       <p className="mt-1.5 max-w-[65ch]">{d.semplice}</p>
@@ -44,7 +44,7 @@ export function SchedaDiagnosi({ d, compatta = false, children }: { d: Diagnosi;
         <div><dt className="etichetta">Dove</dt><dd className="font-semibold">{d.dove}</dd></div>
         <div><dt className="etichetta">Tempo</dt><dd className="font-semibold">{d.durata}</dd></div>
       </dl>
-      <div className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+      <div className="mt-3 grid gap-x-8 gap-y-3 @md:grid-cols-2">
         <div><div className="etichetta">Che cosa fare</div><p>{d.rimedio}</p>{!compatta && <><div className="etichetta mt-2">Prima controllare</div><p>{d.controllo}</p></>}</div>
         {d.prove.length > 0 && <div><div className="etichetta mb-1">Da cosa si capisce</div>
           {d.prove.slice(0, compatta ? 3 : 5).map((p) => <div key={p.chiave} className="mb-1.5"><div className="flex justify-between gap-3 text-[0.9375rem]"><span className="min-w-0">{p.nome}</span><b className="whitespace-nowrap font-semibold tabular-nums">{segno(p.scarto, Number.isInteger(p.scarto) ? 0 : Math.abs(p.scarto) < 1 ? 2 : 1)} {p.unita}</b></div><div className="h-1 rounded bg-riga"><div className="h-1 rounded bg-blu" style={{ width: `${Math.min(100, (p.peso / cima) * 100)}%` }} /></div></div>)}</div>}
@@ -58,7 +58,7 @@ export function Limiti({ vincoli }: { vincoli: Vincolo[] }) {
   return (
     <ul className="space-y-3">
       {vincoli.map((v) => {
-        const q = Math.min(1, v.dopo / v.limite), base = 0.6, l = (x: number) => `${Math.max(0, Math.min(100, ((x / v.limite - base) / (1.08 - base)) * 100))}%`, rotto = v.dopo > v.limite;
+        const q = Math.min(1, v.dopo / v.limite), base = 0, l = (x: number) => `${Math.max(0, Math.min(100, ((x / v.limite - base) / (1.08 - base)) * 100))}%`, rotto = v.dopo > v.limite;
         const dec = v.unita === "°C" ? 0 : 1;
         return (
           <li key={v.chiave}>
@@ -110,7 +110,7 @@ export function VistaScheda({ s, chiedi }: { s: Scheda; chiedi?: (t: string) => 
         <div className="text-tenue">{n.motore}, {n.rotta_nome || n.tipo}</div>
         <dl className="mt-3 flex flex-wrap gap-x-7 gap-y-2"><div><dt className="etichetta">Consuma</dt><dd className="font-semibold">{num(n.sfoc, 1)} g/kWh</dd></div><div><dt className="etichetta">Da nuovo</dt><dd className="font-semibold">{num(n.sfoc_atteso, 1)} g/kWh</dd></div><div><dt className="etichetta">Di troppo</dt><dd className="font-semibold">{n.affidabile ? `${usd(n.spreco.usd_giorno)} al giorno` : "da verificare"}</dd></div>{n.carico && <div><dt className="etichetta">Carico</dt><dd className="font-semibold">{num(n.carico * 100)}%</dd></div>}</dl></Link>); }
     case "diagnosi": return <div className="space-y-3">{(s.dati as Diagnosi[]).slice(0, 3).map((d) => <div key={d.id} className={c}><SchedaDiagnosi d={d} compatta /></div>)}
-      {s.dati.length > 3 && <div className={c}><ul>{(s.dati as Diagnosi[]).slice(3).map((d) => <li key={d.id} className="flex justify-between gap-3 border-b border-riga py-1.5 last:border-0"><span><NomeNave id={d.nave_id} nome={d.nave} className="text-lg" /> <span className="text-tenue">{d.nome}{d.cilindro ? `, cilindro ${d.cilindro}` : ""}</span></span><b className="whitespace-nowrap font-semibold">{d.famiglia === "misura" ? "" : usd(d.spesa.usd_giorno)}</b></li>)}</ul></div>}</div>;
+      {s.dati.length > 3 && <div className={c}><ul>{(s.dati as Diagnosi[]).slice(3).map((d) => <li key={d.id} className="flex justify-between gap-3 border-b border-riga py-1.5 last:border-0"><span><NomeNave id={d.nave_id} nome={d.nave} className="text-lg" /> <span className="text-tenue">{d.nome}</span></span><b className="whitespace-nowrap font-semibold">{d.famiglia === "misura" ? "" : usd(d.spesa.usd_giorno)}</b></li>)}</ul></div>}</div>;
     case "misura": { const m = s.dati.misura as Misura; return <div className={c}><div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><NomeNave id={s.dati.nave_id} nome={s.dati.nave} /><span className="text-tenue">{giorno(m.presa_il, true)}, {num(m.carico * 100)}% di carico</span></div><TabellaGrandezze voci={s.dati.grandezze} /></div>; }
     case "cilindri": return <div className={c}><div className="mb-3"><NomeNave id={s.dati.nave_id} nome={s.dati.nave} /></div><GraficoCilindri cilindri={s.dati.cilindri} problemi={s.dati.problemi} /></div>;
     case "grafico": return <div className={c}><Intesta id={s.dati.nave_id} nome={s.dati.nave} cosa={`${s.dati.nome} (${s.dati.unita}${s.dati.relativo ? " in più o in meno del motore da nuovo" : ""})`} /><GraficoAndamento dati={s.dati} /></div>;
@@ -135,7 +135,7 @@ function Intesta({ id, nome, cosa }: { id: string; nome: string; cosa: string })
 }
 function Confronto({ navi }: { navi: Nave[] }) {
   const righe: [string, (n: Nave) => React.ReactNode][] = [["Spreco al giorno", (n) => (n.affidabile ? usd(n.spreco.usd_giorno) : "da verificare")], ["Consumo (g/kWh)", (n) => num(n.sfoc, 1)], ["Da nuovo (g/kWh)", (n) => num(n.sfoc_atteso, 1)], ["Carburante al giorno", (n) => `${num(n.consumo_t_giorno, 1)} t`], ["Carico", (n) => (n.carico ? `${num(n.carico * 100)}%` : "–")], ["Voto CO₂ (stima)", (n) => n.cii?.voto ?? "–"], ["Problema", (n) => n.problemi[0]?.nome ?? "nessuno"]];
-  return <table className="tabella"><thead><tr><th />{navi.map((n) => <th key={n.id}><NomeNave id={n.id} nome={n.nome} className="text-lg text-ink" /></th>)}</tr></thead><tbody>{righe.map(([t, f]) => <tr key={t}><td className="text-tenue">{t}</td>{navi.map((n) => <td key={n.id} className="font-medium">{f(n)}</td>)}</tr>)}</tbody></table>;
+  return <table className="tabella max-sm:text-[0.875rem] max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5"><thead><tr><th />{navi.map((n) => <th key={n.id}><NomeNave id={n.id} nome={n.nome} className="text-lg text-ink" /></th>)}</tr></thead><tbody>{righe.map(([t, f]) => <tr key={t}><td className="text-tenue">{t}</td>{navi.map((n) => <td key={n.id} className="font-medium">{f(n)}</td>)}</tr>)}</tbody></table>;
 }
 
 export function ListaOggi({ o, chiedi }: { o: Oggi; chiedi?: (t: string) => void }) {

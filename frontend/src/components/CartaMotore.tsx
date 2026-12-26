@@ -4,9 +4,9 @@ import { contours } from "d3-contour";
 import { useMemo, useState } from "react";
 import { num, segno } from "@/lib/formati";
 import type { Carta, Ottimizzazione } from "@/lib/tipi";
-import { Cartiglio, tacche, useLarghezza } from "./Grafici";
+import { Cartiglio, decimali, tacche, useLarghezza } from "./Grafici";
 
-/* La carta del motore. Il consumo è disegnato come un fondale: più l'acqua è scura, meno si consuma. Le zone oltre i limiti sono terra. */
+/* La carta del motore. Il consumo è disegnato come un fondale: più l'acqua è blu, meno si consuma. Le zone oltre i limiti sono terra. */
 const FONDALI = 7;
 
 export function CartaMotore({ o, alto: altoMax = 460 }: { o: Ottimizzazione; alto?: number }) {
@@ -57,9 +57,9 @@ function Carta2({ o, c, altoMax }: { o: Ottimizzazione; c: Carta; altoMax: numbe
               <path d={terra} fill="var(--terra)" stroke="var(--terra-bordo)" strokeWidth="1.5" />
               <text x={w - m.d - 14} y={m.a + H * 0.22} textAnchor="end" className="nome-mare fill-ink text-[17px]" opacity="0.75">oltre i limiti</text>
               <path d={rotta} fill="none" stroke="var(--magenta)" strokeWidth="1.6" strokeDasharray={lungo} style={{ ["--lungo" as string]: lungo, animation: "rotta 1.8s ease-out both" }} opacity="0.75" />
-              {punti.map((p) => <circle key={p.i} cx={p.px} cy={p.py} r="3.2" fill={p.ok ? "var(--magenta)" : "var(--foglio)"} stroke="var(--magenta)" strokeWidth="1.4" />)}
               {mostrati.map((p) => { const [a, b] = num(p.sfoc, 1).split(","); return <text key={p.i} x={p.px + 6} y={p.py - 6} className="nome-mare fill-ink text-[14px]" stroke="var(--foglio)" strokeWidth="3" paintOrder="stroke" strokeOpacity="0.6">{a}<tspan dy="3" className="text-[10px]">{b}</tspan></text>; })}
             </g>
+            {punti.map((p) => <circle key={p.i} cx={p.px} cy={p.py} r="3.2" fill={p.ok ? "var(--magenta)" : "var(--foglio)"} stroke="var(--magenta)" strokeWidth="1.4" />)}
             {partenza && <circle cx={partenza.px} cy={partenza.py} r="7" fill="none" stroke="var(--inchiostro)" strokeWidth="1.8" />}
             {o.cambia && <g style={{ animation: "approdo .4s 1.5s ease-out both", transformOrigin: `${px}px ${py}px` }}>
               <circle cx={px} cy={py} r="13" fill="var(--magenta)" stroke="var(--foglio)" strokeWidth="2" />
@@ -67,7 +67,7 @@ function Carta2({ o, c, altoMax }: { o: Ottimizzazione; c: Carta; altoMax: numbe
             </g>}
             <rect x={m.s} y={m.a} width={W} height={H} fill="none" stroke="var(--inchiostro)" />
             {tacche(x0, x1, w < 460 ? 4 : 7).map((t) => <g key={t}><path d={`M${X(t)} ${alto - m.b}v5`} stroke="var(--inchiostro)" /><text x={X(t)} y={alto - m.b + 17} textAnchor="middle" className="fill-tenue font-stretta text-[13px]">{segno(t)}</text></g>)}
-            {tacche(y0, y1, 5).map((t) => <g key={t}><path d={`M${m.s} ${Y(t)}h-5`} stroke="var(--inchiostro)" /><text x={m.s - 8} y={Y(t) + 4} textAnchor="end" className="fill-tenue font-stretta text-[13px]">{segno(t, Math.abs(y1 - y0) < 1 ? 1 : 0)}</text></g>)}
+            {tacche(y0, y1, 5).map((t) => <g key={t}><path d={`M${m.s} ${Y(t)}h-5`} stroke="var(--inchiostro)" /><text x={m.s - 8} y={Y(t) + 4} textAnchor="end" className="fill-tenue font-stretta text-[13px]">{segno(t, decimali(tacche(y0, y1, 5)))}</text></g>)}
             <text x={m.s + W / 2} y={alto - 5} textAnchor="middle" className="fill-ink font-stretta text-[13px] font-medium">{lx.nome} ({lx.unita})</text>
             <text transform={`translate(11 ${m.a + H / 2}) rotate(-90)`} textAnchor="middle" className="fill-ink font-stretta text-[13px] font-medium">{ly.nome}{ly.unita ? ` (${ly.unita})` : ""}</text>
           </svg>
@@ -83,7 +83,7 @@ function Carta2({ o, c, altoMax }: { o: Ottimizzazione; c: Carta; altoMax: numbe
 function Legenda({ linea = false }: { linea?: boolean }) {
   return (
     <figcaption className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5 font-stretta text-[0.875rem] text-tenue">
-      {!linea && <span className="flex items-center gap-1.5"><span className="flex">{[0.15, 0.4, 0.7].map((a) => <span key={a} className="h-3 w-3.5" style={{ background: "var(--blu)", opacity: a }} />)}</span>Più scuro, meno consumo</span>}
+      {!linea && <span className="flex items-center gap-1.5"><span className="flex">{[0.15, 0.4, 0.7].map((a) => <span key={a} className="h-3 w-3.5" style={{ background: "var(--blu)", opacity: a }} />)}</span>Più blu, meno consumo</span>}
       <span className="flex items-center gap-1.5"><span className="h-3 w-5 border border-terra-bordo bg-terra" />Oltre i limiti del motore</span>
       <span className="flex items-center gap-1.5"><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--inchiostro)" strokeWidth="1.8" /></svg>Dove sei ora</span>
       <span className="flex items-center gap-1.5"><svg width="22" height="10"><path d="M2 5h18" stroke="var(--magenta)" strokeWidth="1.6" /><circle cx="11" cy="5" r="3" fill="var(--magenta)" /></svg>Prove di Navi</span>

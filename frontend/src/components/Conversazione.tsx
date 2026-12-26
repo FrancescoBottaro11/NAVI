@@ -91,7 +91,7 @@ export function Conversazione({ chatId, contesto, vuota, iniziale, stretta = fal
                   {m.schede.map((s, i) => <VistaScheda key={i} s={s} chiedi={manda} />)}
                   {m.azioni.map((a) => <SchedaAzione key={a.azione_id} a={a} aggiorna={(n) => setMessaggi((q) => (q ?? []).map((x) => ({ ...x, azioni: x.azioni.map((y) => (y.azione_id === n.azione_id ? n : y)) })))} />)}
                   {m.fonti.length > 0 && <div className="font-stretta text-[0.875rem] text-tenue">Da: {m.fonti.map((f, i) => <Fragment key={i}>{i > 0 && ", "}{f.href ? <Link href={f.href} className="collegamento">{f.etichetta}</Link> : f.etichetta}</Fragment>)}</div>}
-                  {m.id === ultimo?.id && !lavora && m.seguiti.length > 0 && <div className="flex flex-wrap gap-2">{m.seguiti.filter((s) => !(m.azioni.some((a) => a.stato !== "in_attesa") && /^(Sì|No)$/.test(s))).map((s) => <button key={s} className="suggerito" onClick={() => manda(s)}>{s}</button>)}</div>}
+                  {m.id === ultimo?.id && !lavora && m.seguiti.length > 0 && <div className="flex flex-wrap gap-2">{m.seguiti.filter((s) => !(m.azioni.length > 0 && /^(Sì|No)$/.test(s)) && !(s === "Annulla" && m.azioni.some((a) => a.annullabile))).map((s) => <button key={s} className="suggerito" onClick={() => manda(s)}>{s}</button>)}</div>}
                 </div>
               </div>
             ))}

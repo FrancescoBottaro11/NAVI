@@ -63,7 +63,7 @@ def _applica(c, a):
         raise Rifiutato(rifiuto("non_valido", "Le regolazioni di adesso sono già le migliori: non c'è niente da applicare."))
     o.stato = "proposta"
     righe = [{"nome": v["nome"], "valore": f"{_virgola(v['da'])} → {_virgola(v['a'])} {v['unita']}".strip()} for v in d["regolazioni"] if v["da"] != v["a"]]
-    righe += _righe(Risparmio_previsto=f"{_virgola(d['risparmio_g_kwh'])} g/kWh, circa {_virgola(d['risparmio']['usd_giorno'], 0)} $ al giorno")
+    righe += _righe(Risparmio_previsto=f"{_virgola(d['risparmio_g_kwh'])} g/kWh, circa {_virgola(round(d['risparmio']['usd_giorno'], -1), 0)} $ al giorno")
     return _proposta(c, a, "applica_regolazione", f"Nuova regolazione della {nave.nome}", "motore", nave.id, {"ottimizzazione_id": o.id, "partenza": o.partenza}, nave_id=nave.id, dettagli=righe) | {"nave": nave.nome, "simulata": nave.dimostrativa}
 
 

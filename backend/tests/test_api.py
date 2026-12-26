@@ -78,3 +78,20 @@ def test_cartella(db, tmp_path, client):
 def test_ripristina(client):
     client.delete("/api/v1/navi/ostro")
     assert client.post("/api/v1/demo/ripristina").json()["navi"] == 8
+
+
+def test_dopo_il_ripristino_si_puo_rifare(client, db):
+    """Un file già importato, dopo aver ricominciato la prova, non è più «già fatto»."""
+    csv = client.get("/api/v1/esempio.csv?nave_id=levante").content
+    chat = client.post("/api/v1/chat", json={}).json()["id"]
+
+    def manda():
+        f = client.post("/api/v1/file", files={"file": ("p.csv", csv, "text/csv")}, data={"chat_id": chat}).json()
+        return client.post(f"/api/v1/chat/{chat}/messaggi", json={"testo": "", "allegati": [f["id"]]}).json()["messaggio"]
+
+    a = next(x for x in manda()["azioni"] if x["stato"] == "in_attesa")
+    assert client.post(f"/api/v1/azioni/{a['azione_id']}/conferma").status_code == 200
+    client.post("/api/v1/demo/ripristina")
+    db.expire_all()
+    assert client.post(f"/api/v1/azioni/{a['azione_id']}/annulla").status_code == 409
+    assert any(x["stato"] == "in_attesa" for x in manda()["azioni"])

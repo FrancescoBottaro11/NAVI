@@ -4,7 +4,7 @@ Navi legge i dati dei motori delle navi, spiega in parole semplici perché un mo
 fanno risparmiare carburante. Si usa da una chat: chiedi una cosa e Navi la fa, con lo stesso motore di Toof.
 
 Questo file fissa le decisioni. Le formule e i numeri con la loro fonte stanno in `FONTI.md`, la spiegazione per chi non sa niente di
-navi in `CAPIRE_LE_NAVI.md`, il formato dei file da importare in `FORMATO_DATI.md`.
+navi in `CAPIRE_LE_NAVI.md` (e nella pagina «Capire le navi»), il formato dei file da importare in `FORMATO_DATI.md`.
 
 ## 1. Il giro completo
 
@@ -25,7 +25,7 @@ navi in `CAPIRE_LE_NAVI.md`, il formato dei file da importare in `FORMATO_DATI.m
 | `toof_strumenti`, `toof_scritture` | `motore/strumenti.py`, `motore/scritture.py` | catalogo degli strumenti, `esegui` con savepoint |
 | `toof_azioni.POLITICA` | `motore/azioni.py` | tabella unica: subito con «Annulla», oppure «Conferma» |
 | `toof_registro` | `motore/registro.py` | una riga per ogni scrittura, chiave contro i doppioni |
-| `toof_precondizioni` | `motore/precondizioni.py` | alla conferma si ricontrolla che nulla sia cambiato |
+| `toof_precondizioni` | dentro `motore/azioni.py` e `tipi_azione.py` | alla conferma si ricontrolla che nulla sia cambiato |
 | `toof_risposta` | `motore/risposta.py` | due canali: gli esiti li scrive il server, il testo lo scrive il modello |
 | `toof_stato`, `toof_ricordi`, `toof_contesto`, `toof_capacita`, `toof_traccia`, `turno` | stesso nome in `motore/` | nave in discussione, memoria, pagina aperta, permessi, traccia, transazione unica |
 | `llm.get_llm()` | `motore/llm.py` | sceglie il modello: `locale` (senza chiavi), `openai`, `anthropic` |
@@ -40,8 +40,9 @@ risultati. Quando arriveranno le chiavi si cambia una riga in `.env` e il resto 
 backend/app/
   motore/     il motore di Toof portato su Navi
   cervello/   il cervello locale, senza chiavi
-  tecnica/    ISO, curve, diagnosi, costi, gemello digitale, ottimizzatore bayesiano
-  dati/       flotta dimostrativa, glossario, schede dei guasti, importazione dei file
+  tecnica/    ISO, curve, diagnosi, costi, simulatore, ottimizzatore bayesiano
+  servizi/    importazione dei file, cartella osservata, regolazioni, rapporti
+  dati/       flotta dimostrativa, glossario, schede dei guasti
   routers/    API sotto /api/v1
 frontend/src/ Next.js, React, Tailwind
 scripts/      avvio locale con un comando (Windows, macOS, Linux)
@@ -67,7 +68,7 @@ Scrittura:
 |---|---|
 | `ottimizza_regolazioni` | subito, è solo un calcolo salvato |
 | `crea_intervento`, `aggiorna_intervento`, `segna_diagnosi`, `imposta_prezzo`, `crea_rapporto`, `prepara_messaggio`, `ricorda` | subito, con «Annulla» per 24 ore |
-| `applica_regolazione`, `aggiungi_misura`, `importa_allegato`, `crea_nave`, `modifica_nave`, `elimina_nave`, `elimina_intervento`, `dimentica` | «Conferma» |
+| `applica_regolazione`, `aggiungi_misura`, `importa_file`, `crea_nave`, `modifica_nave`, `elimina_nave`, `elimina_intervento`, `dimentica` | «Conferma» |
 | `decidi_proposta`, `annulla_azione` | decidono azioni già presentate |
 
 ## 6. Flotta dimostrativa
@@ -76,11 +77,11 @@ Otto navi con i nomi della rosa dei venti. Navi e dati sono inventati, i tipi di
 
 | Nave | Storia |
 |---|---|
-| Libeccio | refrigerante dell'aria sporco: è quella che spreca di più |
+| Libeccio | refrigerante dell'aria sporco: il motore che spreca di più |
 | Scirocco | iniezione in ritardo su tutti i cilindri: si corregge con una regolazione |
 | Maestrale | un iniettore consumato sul cilindro 4 |
 | Tramontana | turbina della turbosoffiante sporca |
-| Grecale | il motore sta bene, è la carena sporca |
+| Grecale | il motore sta bene, è la carena sporca: costa più di tutti i guasti messi insieme |
 | Levante | in ordine, con un risparmio già verificato |
 | Ostro | motore più vecchio, fasce consumate su due cilindri |
 | Ponente | un sensore sbagliato: qui Navi dice di non fidarsi del dato |

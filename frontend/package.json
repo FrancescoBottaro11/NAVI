@@ -6,8 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "tipi": "tsc --noEmit",
-    "test:e2e": "playwright test"
+    "tipi": "tsc --noEmit"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.2.0 || ^6.0.0",

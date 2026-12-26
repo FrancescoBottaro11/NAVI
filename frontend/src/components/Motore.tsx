@@ -39,7 +39,7 @@ export function DisegnoMotore({ cilindri, ordine, giri, guasti }: { cilindri: nu
       <svg viewBox={`0 0 ${larg} 268`} role="img" aria-label={`Motore a ${N} cilindri in sezione`} className="mx-auto block h-auto w-full" style={{ maxWidth: larg * 1.35, minWidth: Math.min(larg, 560) }}>
         <g fill="none" strokeLinejoin="round">
           {/* Gas di scarico: dai cilindri alla turbina */}
-          <path d={`M${x0 - 6} 26H${x0 + N * passo - 14}V46H${x0 - 6}q-14 0 -14 12v16H104V54q0 -28 30 -28z`} fill={velo("scarico", "var(--terra)")} stroke={col("scarico")} strokeWidth={sp("scarico")} />
+          <path d={`M104 26H${x0 + N * passo - 14}V46H114q-12 0 -12 12V96H78V52q0 -26 26 -26z`} fill={velo("scarico", "var(--terra)")} stroke={col("scarico")} strokeWidth={sp("scarico")} />
           <path d="M62 60V14M42 60V14" stroke={col("scarico")} strokeWidth={sp("scarico")} />
           {/* Turbosoffiante */}
           <circle cx="62" cy="96" r="36" fill={velo("turbo")} stroke={col("turbo")} strokeWidth={sp("turbo")} />
@@ -70,7 +70,7 @@ export function DisegnoMotore({ cilindri, ordine, giri, guasti }: { cilindri: nu
           );
         })}
         <text x="2" y="76" className={male("filtro")}>filtro</text><text x="104" y="118" className={male("turbo")}>turbo</text><text x="32" y="206" className={male("refrigerante")}>refrigerante</text>
-        <text x={larg - 42} y="264" textAnchor="middle" className={male("elica")}>elica</text><text x="112" y="44" className={male("scarico")}>scarico</text>
+        <text x={larg - 42} y="182" textAnchor="middle" className={male("elica")}>elica</text><text x="128" y="41" className={male("scarico")}>scarico</text>
       </svg>
     </div>
   );

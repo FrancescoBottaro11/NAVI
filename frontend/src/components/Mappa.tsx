@@ -12,7 +12,7 @@ import { useLarghezza } from "./Grafici";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const TERRE = feature(terre as any, (terre as any).objects.land) as unknown as FeatureCollection;
-const MARI: [string, number, number][] = [["Oceano Atlantico", -38, 26], ["Oceano Indiano", 78, -22], ["Oceano Pacifico", 164, 16], ["Oceano Pacifico", -140, 2]];
+const MARI: [string, number, number][] = [["Oceano Atlantico", -38, 26], ["Oceano Indiano", 78, -22], ["Oceano Pacifico", 150, 21]];
 
 function posto(rotta: [number, number][], q: number): [number, number] {
   const d = rotta.slice(1).map((p, i) => geoDistance(rotta[i], p)); let s = d.reduce((a, b) => a + b, 0) * q;
@@ -22,7 +22,7 @@ function posto(rotta: [number, number][], q: number): [number, number] {
 
 export function MappaFlotta({ navi }: { navi: Nave[] }) {
   const [ref, w] = useLarghezza(960), router = useRouter(), [su, setSu] = useState<string | null>(null);
-  const alto = Math.round(Math.max(260, Math.min(470, w * 0.47)));
+  const alto = Math.round(Math.max(190, Math.min(470, w * 0.47)));
   const conRotta = useMemo(() => navi.filter((n) => (n.rotta?.length ?? 0) > 1), [navi]);
   const { fondo, griglia, rotte, P } = useMemo(() => {
     const p = geoMercator().fitExtent([[-w * 0.02, 4], [w * 1.02, alto - 4]], { type: "MultiPoint", coordinates: [[-128, 61], [172, -46]] });
@@ -30,7 +30,7 @@ export function MappaFlotta({ navi }: { navi: Nave[] }) {
   }, [w, alto, conRotta]);
   const segni = conRotta.map((n) => { const [x, y] = P(posto(n.rotta!, n.avanzamento ?? 0.5))!; return { n, x, y }; });
   // Le etichette vicine si scostano in verticale
-  const eti = [...segni].sort((a, b) => a.y - b.y).reduce<{ id: string; x: number; y: number }[]>((f, s) => { let y = s.y; for (const e of f) if (Math.abs(e.x - s.x) < 100 && y - e.y < 20) y = e.y + 20; return [...f, { id: s.n.id, x: s.x, y }]; }, []);
+  const eti = [...segni].sort((a, b) => a.y - b.y).reduce<{ id: string; x: number; y: number }[]>((f, s) => { let y = s.y; for (const e of f) if (Math.abs(e.x - s.x) < (w < 560 ? 62 : 100) && y - e.y < (w < 560 ? 13 : 20)) y = e.y + (w < 560 ? 13 : 20); return [...f, { id: s.n.id, x: s.x, y }]; }, []);
   const s = segni.find((q) => q.n.id === su);
   const stretto = w < 560;
   return (
@@ -50,7 +50,7 @@ export function MappaFlotta({ navi }: { navi: Nave[] }) {
               {n.semaforo === "allarme" && <circle cx={x} cy={y} r="11" fill="var(--rosso)" opacity="0.18" />}
               <circle cx={x} cy={y} r="5.5" fill={n.semaforo === "dato" ? "var(--foglio)" : c} stroke={n.semaforo === "dato" ? c : "var(--foglio)"} strokeWidth="2" />
               {n.semaforo === "attenzione" && <circle cx={x} cy={y} r="2" fill="var(--foglio)" />}
-              <text x={e.x + 11} y={e.y + 5} className={`nome-mare fill-ink ${stretto ? "text-[14px]" : "text-[17px]"}`} stroke="var(--foglio)" strokeWidth="3.5" strokeOpacity="0.85" paintOrder="stroke">{n.nome}</text>
+              {(!stretto || n.semaforo === "allarme") && <text x={e.x > w - 75 ? e.x - 11 : e.x + 11} textAnchor={e.x > w - 75 ? "end" : "start"} y={e.y + 5} className={`nome-mare fill-ink ${stretto ? "text-[14px]" : "text-[17px]"}`} stroke="var(--foglio)" strokeWidth="3.5" strokeOpacity="0.85" paintOrder="stroke">{n.nome}</text>}
             </g>
           );
         })}

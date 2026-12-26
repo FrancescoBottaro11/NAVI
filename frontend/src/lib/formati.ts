@@ -4,7 +4,7 @@ export const segno = (v: number | null | undefined, dec = 0) => (v === null || v
 export function usd(v: number | null | undefined) {
   if (v === null || v === undefined) return "–";
   const a = Math.abs(v);
-  const r = a >= 1000 ? Math.round(v / 10) * 10 : a >= 100 ? Math.round(v / 10) * 10 : Math.round(v);
+  const r = a >= 1e4 ? Math.round(v / 100) * 100 : a >= 100 ? Math.round(v / 10) * 10 : Math.round(v);
   if (a >= 1e6) return `${num(v / 1e6, 1)} mln $`;
   if (a >= 1e5) return `${num(Math.round(v / 1000))} mila $`;
   return `${num(r)} $`;
