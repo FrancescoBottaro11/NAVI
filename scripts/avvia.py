@@ -34,6 +34,9 @@ def di(t: str) -> None:
 
 def fine(t: str) -> None:
     di(f"\nERRORE: {t}")
+    # Su macOS il doppio clic chiuderebbe la finestra prima di poter leggere
+    if sys.platform == "darwin" and sys.stdin.isatty():
+        input("Premi Invio per chiudere… ")
     sys.exit(1)
 
 
@@ -114,7 +117,8 @@ def prepara_backend() -> Path:
     if not py.exists():
         di("Preparo Python (solo la prima volta)…")
         venv.create(ambiente, with_pip=True)
-    file = [BACKEND / "requirements.txt"] + ([BACKEND / "requirements-modelli.txt"] if modo() != "locale" else [])
+    base = BACKEND / "requirements.lock"
+    file = [base if base.exists() else BACKEND / "requirements.txt"] + ([BACKEND / "requirements-modelli.txt"] if modo() != "locale" else [])
     timbro, valore = ambiente / ".installato", impronta(*file)
     if serve(timbro, valore):
         di("Installo i pacchetti Python…")
@@ -130,7 +134,7 @@ def prepara_frontend(node: str, npm: str) -> dict:
         di("Installo i pacchetti dell'interfaccia…")
         esegui([npm, "ci", "--no-audit", "--no-fund"], FRONTEND, "npm ci non è riuscito. Controlla la connessione e riprova.")
         timbro.write_text(valore, encoding="utf-8")
-    timbro, valore = FRONTEND / ".next" / ".costruito", impronta(FRONTEND / "src", FRONTEND / "package-lock.json", FRONTEND / "next.config.ts") + API
+    timbro, valore = FRONTEND / ".next" / ".costruito", impronta(FRONTEND / "src", FRONTEND / "package-lock.json", FRONTEND / "next.config.ts")
     if serve(timbro, valore):
         di("Preparo l'interfaccia…")
         esegui([node, "node_modules/next/dist/bin/next", "build"], FRONTEND, "la preparazione dell'interfaccia non è riuscita.", ambiente)

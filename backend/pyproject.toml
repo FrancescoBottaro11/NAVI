@@ -1,0 +1,11 @@
+[tool.ruff]
+target-version = "py311"
+line-length = 200
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP"]
+ignore = ["E501", "E731", "E741", "B008", "B905", "UP017"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["benchmark: misspecified-simulation benchmarks (not real-vessel validation)"]

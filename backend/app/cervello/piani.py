@@ -149,7 +149,7 @@ def p_nave(c: Ctx, i: Intento):
             testo += f" Il risparmio già verificato vale {usd(r['risparmi']['usd_giorno'])} al giorno."
         return Risposta(testo + " Si può provare a farla consumare ancora meno: vuoi che cerchi regolazioni migliori?", [f"Ottimizza la {nome}", f"Andamento della {nome}"], offerta={"intento": "ottimizza", "dati": {"nave": r["id"], "nome": nome}})
     testo = f"La **{nome}** spreca circa **{usd(r['spreco']['usd_giorno'])} al giorno** ({n(r['spreco']['t_giorno'], 1)} tonnellate). " + ("Il problema è: " if len(r["problemi"]) == 1 else "I problemi sono: ") + elenco([mi(p["nome"]) for p in r["problemi"]]) + "."
-    return Risposta(testo, [f"Perché succede?", f"Quanto ci costa la {nome}?", f"Ottimizza la {nome}"], offerta={"intento": "diagnosi", "dati": {"nave": r["id"], "nome": nome}})
+    return Risposta(testo, ["Perché succede?", f"Quanto ci costa la {nome}?", f"Ottimizza la {nome}"], offerta={"intento": "diagnosi", "dati": {"nave": r["id"], "nome": nome}})
 
 
 def p_posizione(c: Ctx, i: Intento):
@@ -397,7 +397,7 @@ def p_applica(c: Ctx, i: Intento):
         if "ottimizzazione" in r.get("mancano", []):
             return Risposta(r["domanda"], ["Sì, calcolala"], offerta={"intento": "ottimizza", "dati": c.arg | {"nome": (c.nave or {}).get("nome")}})
         return male(r, i)
-    return Risposta(f"È pronta, manca solo il tuo ok. Io non tocco il motore: a bordo la regolazione la fa il direttore di macchina, a piccoli passi." + (" Questa nave è dimostrativa, quindi dopo il sì simulo anche la misura di controllo." if r["simulata"] else ""), ["Sì", "No", f"Scrivi alla {r['nave']}"])
+    return Risposta("È pronta, manca solo il tuo ok. Io non tocco il motore: a bordo la regolazione la fa il direttore di macchina, a piccoli passi." + (" Questa nave è dimostrativa, quindi dopo il sì simulo anche la misura di controllo." if r["simulata"] else ""), ["Sì", "No", f"Scrivi alla {r['nave']}"])
 
 
 _LEVE = [
@@ -485,7 +485,7 @@ def _titolo(testo: str, c: Ctx) -> str:
 def p_crea_intervento(c: Ctx, i: Intento):
     quando = E.data(i.testo, c.oggi)
     extra = {k: v for k, v in {"priorita": E.priorita(i.testo), "dove": E.luogo(i.testo), "scadenza": quando.isoformat() if quando else None}.items() if v}
-    dia, nome = i.dati.get("diagnosi_id"), None
+    dia, _nome = i.dati.get("diagnosi_id"), None
     titolo = "" if dia else _titolo(i.testo, c)
     if not dia:
         r = yield Chiamata("diagnostica", c.arg)
@@ -496,9 +496,9 @@ def p_crea_intervento(c: Ctx, i: Intento):
         punti = [(_punti(chiave, d["nome"], d["rimedio"]), d) for d in aperte]
         meglio = max(punti, key=lambda x: x[0], default=(0, None))
         if meglio[0] >= 1:
-            dia, nome = meglio[1]["id"], r["nave"]
+            dia, _nome = meglio[1]["id"], r["nave"]
         elif not chiave and aperte:
-            dia, nome = aperte[0]["id"], r["nave"]
+            dia, _nome = aperte[0]["id"], r["nave"]
         elif not chiave or not titolo:
             return Risposta(f"Sulla {r.get('nave', 'nave')} non ci sono problemi aperti. Che lavoro devo programmare?", attesa={"intento": "crea_intervento", "dati": i.dati, "manca": "titolo", "testo": i.testo})
     r = yield Chiamata("crea_intervento", {**c.arg, **({"diagnosi_id": dia} if dia else {"titolo": titolo}), **extra})
@@ -547,7 +547,7 @@ def p_fatto(c: Ctx, i: Intento):
         return male(r, i)
     rimasti = r["problemi_rimasti"]
     testo = f"Sulla {r['nave']} resta: {elenco([mi(x) for x in rimasti])}." if rimasti else f"La {r['nave']} non ha altri problemi aperti."
-    return Risposta(testo, [f"Quanto abbiamo risparmiato?", f"Ottimizza la {r['nave']}", "Annulla"])
+    return Risposta(testo, ["Quanto abbiamo risparmiato?", f"Ottimizza la {r['nave']}", "Annulla"])
 
 
 def p_sposta(c: Ctx, i: Intento):

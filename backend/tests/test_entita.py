@@ -67,4 +67,4 @@ def test_testo():
     assert normalizza("Perché il CONSUMO dell’Aurora è 171,4 g/kWh?") == "perche il consumo dell' aurora e 171,4 g/kwh"
     assert radice("iniettori") == radice("iniettore")
     assert radice("consumano") == radice("consuma")
-    assert somiglia("libecio", "libeccio") and somiglia("maestrle", "maestrale") and not somiglia("libro", "libeccio") and not somiglia("ostia", "ostro") 
+    assert somiglia("libecio", "libeccio") and somiglia("maestrle", "maestrale") and not somiglia("libro", "libeccio") and not somiglia("ostia", "ostro")

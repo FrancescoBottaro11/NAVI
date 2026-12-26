@@ -64,7 +64,7 @@ class Risultato:
     incertezza: float  # una deviazione standard
     sicurezza: float  # probabilità di rispettare tutti i limiti nel punto consigliato
     margini: dict[str, float] = field(default_factory=dict)
-    ricerca: "Ricerca | None" = None
+    ricerca: Ricerca | None = None
 
 
 Valuta = Callable[[np.ndarray], tuple[float, dict[str, float]]]

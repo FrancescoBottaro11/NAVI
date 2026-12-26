@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "tipi": "tsc --noEmit"
+    "tipi": "tsc --noEmit",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.2.0 || ^6.0.0",
@@ -21,6 +22,7 @@
     "world-atlas": "^2.0.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/turbopack": "^4",
     "@types/d3-contour": "^3",
     "@types/d3-geo": "^3",
