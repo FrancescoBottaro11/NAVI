@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
@@ -14,6 +15,7 @@ from app.config import settings
 from app.data.faults import CARDS
 from app.data.glossary import ENTRIES
 from app.db import get_db
+from app.errors import ModelError
 from app.errors import http_error
 from app.physics import simulator
 from app.services import importer, mutations, noon, views
@@ -220,6 +222,22 @@ def read_settings(db: Session = Depends(get_db)):
 class SettingChange(BaseModel):
     key: str
     value: float
+
+
+@router.post("/settings/test-llm")
+def test_llm():
+    """One small request to the chosen model, only when the person asks. Keys and provider messages are never returned."""
+    current = mode()
+    if current == "local":
+        return {"ok": True, "mode": "local", "model": "local brain", "actual_model": "local brain", "latency_ms": 0, "error_code": None, "message": "The local brain needs no connection."}
+    start = time.monotonic()
+    model = settings().openai_model if current == "openai" else settings().anthropic_model
+    try:
+        actual = get_llm().ping()
+    except ModelError as exc:
+        return {"ok": False, "mode": current, "model": model, "actual_model": None, "latency_ms": int((time.monotonic() - start) * 1000), "error_code": exc.code, "message": exc.message}
+    ms = int((time.monotonic() - start) * 1000)
+    return {"ok": True, "mode": current, "model": model, "actual_model": actual, "latency_ms": ms, "error_code": None, "message": f"Connected to {actual} in {ms} ms."}
 
 
 @router.patch("/settings")

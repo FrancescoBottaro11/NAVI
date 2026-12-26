@@ -186,7 +186,7 @@ def _write_turn(db: Session, *, turn_id: str, user_id: str, chat_id: str, starte
         outcome, detail_ = "error", type(error).__name__
     db.add(models.Turn(
         id=turn_id, chat_id=chat_id, user_id=user_id, user_message_id=user_message_id, navi_message_id=navi_message_id,
-        started_at=started_at, duration_ms=int((time.monotonic() - start) * 1000), model=get_llm().name if error is None else "",
+        started_at=started_at, duration_ms=int((time.monotonic() - start) * 1000), model=(tr.model or get_llm().name) if error is None else "",
         model_calls=tr.calls, input_tokens=tr.input_tokens, output_tokens=tr.output_tokens, tools=list(tr.tools),
         actions=[{"kind": a["kind"], "status": a["status"], "action_id": a["action_id"]} for a in turn_actions], outcome=outcome, error=detail_,
         idempotency_key=key if error is None else None,
@@ -201,16 +201,16 @@ def updated_actions(db: Session, user_id: str, chat_id: str, since) -> list[dict
 
 
 def send_message(db: Session, user_id: str, chat_id: str, text: str, *, attachment_ids: list[str] | None = None, key: str | None = None,
-                 context: context_svc.PageContext | None = None) -> dict:
+                 context: context_svc.PageContext | None = None, on_event=None) -> dict:
     c = _load(db, chat_id, user_id)
     key = (key or "").strip()[:128] or None
     if (done := _already_answered(db, c.id, key)) is not None:
         return done
     with _one_turn(c.id):
-        return _turn(db, user_id, chat_id, text, attachment_ids or [], key, context)
+        return _turn(db, user_id, chat_id, text, attachment_ids or [], key, context, on_event)
 
 
-def _turn(db: Session, user_id: str, chat_id: str, text: str, attachment_ids: list[str], key: str | None, context) -> dict:
+def _turn(db: Session, user_id: str, chat_id: str, text: str, attachment_ids: list[str], key: str | None, context, on_event=None) -> dict:
     text = (text or "").strip()
     if not text and not attachment_ids:
         raise http_error(422, "empty", "Write something.")
@@ -236,7 +236,7 @@ def _turn(db: Session, user_id: str, chat_id: str, text: str, attachment_ids: li
     start = time.monotonic()
     try:
         with turn.turn_transaction(turn_id):
-            r = loop.answer(db, user_id=user_id, chat_id=c.id, message=text, history=history, state=state, attachments=attachments, context=page)
+            r = loop.answer(db, user_id=user_id, chat_id=c.id, message=text, history=history, state=state, attachments=attachments, context=page, on_event=on_event)
     except Exception as exc:
         db.rollback()
         try:

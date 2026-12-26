@@ -12,6 +12,7 @@ class Trace:
     input_tokens: int = 0
     output_tokens: int = 0
     tools: list[dict] = field(default_factory=list)
+    model: str = ""  # the model that actually answered
 
 
 _current: ContextVar[Trace | None] = ContextVar("navi_trace", default=None)
@@ -32,6 +33,12 @@ def record_usage(input_tokens: int = 0, output_tokens: int = 0) -> None:
         t.calls += 1
         t.input_tokens += int(input_tokens or 0)
         t.output_tokens += int(output_tokens or 0)
+
+
+def record_model(model: str) -> None:
+    t = _current.get()
+    if t is not None and model:
+        t.model = model[:80]
 
 
 def record_tool(name: str, duration_ms: int, outcome: str, error: str | None = None) -> None:

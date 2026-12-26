@@ -92,7 +92,7 @@ _CLAIM = re.compile(
     r"imported|applied|drafted|prepared|marked|undone|cancelled|canceled|sent)\b",
     re.IGNORECASE,
 )
-_DONE = re.compile(r"^\W*(?:ok(?:ay)?[,.]?\s+)?(?:all\s+)?(?:done|completed)\b[\s.!]*$", re.IGNORECASE)
+_DONE = re.compile(r"^\W*(?:ok(?:ay)?[,.]?\s+)?(?:(?:all\s+)?(?:done|completed)|all\s+set)\b(?:[\s.!,:]|$)", re.IGNORECASE)
 
 
 def claims_without_doing(text: str, *, actions_in_turn: bool, writes_succeeded: bool) -> bool:
@@ -103,15 +103,22 @@ def claims_without_doing(text: str, *, actions_in_turn: bool, writes_succeeded: 
 
 
 # Numbers with technical units written by the model: they must come from a tool or the message, never from the model's memory
-_UNITS = r"(g/kWh|bar|°C|degrees|kW|rpm|t/day|tonnes|dollars|\$|€|euros?|%)"
-_NUMBER_UNIT = re.compile(rf"(?<![\w,.])([-+−]?\d{{1,3}}(?:,\d{{3}})+(?:\.\d+)?|[-+−]?\d+(?:\.\d+)?)\s*{_UNITS}", re.IGNORECASE)
-_CURRENCY_NUMBER = re.compile(r"([$€])\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)")
+_NUMBER = r"[-+−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+_UNITS = r"g/kWh|mbar|bar|kJ/kg|°C|degrees|deg\b|kW|rpm|t/day|tonnes|dollars|USD|EUR|euros?|€|\$|%"
+_SUFFIXED = re.compile(rf"(?<![\w,.$€])({_NUMBER})\s*([km](?=\s*(?:USD|EUR|dollars|euros?)))?\s*({_UNITS})", re.IGNORECASE)
+_PREFIXED = re.compile(rf"(\$|€|\bUSD|\bEUR)\s?({_NUMBER})([kKmM](?![A-Za-z]))?")
 _ANY_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+_MONEY = ("$", "€", "usd", "eur", "euro", "euros", "dollars", "tonnes")
+# Published values anyone may quote (docs/SOURCES.md): ISO reference conditions, NOx tiers, alarm levels, typical rules
+_CONSTANTS = {("°c", 25), ("mbar", 1000), ("kj/kg", 42_700), ("g/kwh", 17.0), ("g/kwh", 14.4), ("g/kwh", 3.4), ("g/kwh", 0.2), ("g/kwh", 0.25), ("%", 97), ("%", 2), ("%", 3), ("bar", 3)}
 
 
-def _value(text: str) -> float | None:
+_PERIODS = ((30, re.compile(r"\bmonth", re.IGNORECASE)), (365, re.compile(r"\byear|\bannual", re.IGNORECASE)))
+
+
+def _value(text: str, scale: str = "") -> float | None:
     try:
-        return abs(float(text.replace("−", "-").replace(",", "").lstrip("+")))
+        return abs(float(text.replace("−", "-").replace(",", "").lstrip("+"))) * {"k": 1e3, "m": 1e6}.get(scale.lower(), 1)
     except ValueError:
         return None
 
@@ -122,15 +129,19 @@ def unread_numbers(text: str, materials: list[str]) -> list[str]:
     for m in materials:
         for source in (m, re.sub(r"(?<=\d),(?=\d{3}\b)", "", m)):
             known |= {abs(float(n)) for n in _ANY_NUMBER.findall(source)}
-    found = _NUMBER_UNIT.findall(text or "") + [(n, u) for u, n in _CURRENCY_NUMBER.findall(text or "")]
+    found = [(n, s, u, f"{n}{s} {u}") for n, s, u in _SUFFIXED.findall(text or "")]
+    found += [(n, s, u, f"{u}{n}{s}") for u, n, s in _PREFIXED.findall(text or "")]
     out = []
-    for raw, unit in found:
-        v = _value(raw)
-        if v is None or v <= 1:
+    for raw, scale, unit, shown in found:
+        v, u = _value(raw, scale), unit.lower()
+        if v is None or v <= 1 or (u, v) in _CONSTANTS:
             continue
-        # "about 1,200 dollars" for 1,187 is fine; 1,900 is not
-        if not any(abs(v - n) <= max(0.03 * v, 0.6) or abs(v - n * 100) <= max(0.03 * v, 0.6) for n in known):
-            out.append(f"{raw} {unit}".strip())
+        # a month or a year of a daily figure, only when the text says so
+        factors = (1, *(f for f, said in _PERIODS if u in _MONEY and said.search(text)))
+        slack = max(0.03 * v, 0.6)
+        # "about 1,200 dollars" for 1,187 is fine; 1,900 is not. "70%" for a load of 0.70 is fine too.
+        if not any(abs(v - n * f) <= slack or (u == "%" and abs(v - n * 100) <= slack) for n in known for f in factors):
+            out.append(shown.strip())
     return out
 
 

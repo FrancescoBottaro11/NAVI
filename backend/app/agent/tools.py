@@ -445,6 +445,23 @@ def _arguments(s: Tool, a: Any) -> tuple[dict, str | None]:
     return clean, None
 
 
+STEP_LABELS = {
+    "fleet_status": "Reading the fleet", "get_vessel": "Reading the engine of {vessel}", "diagnose": "Diagnosing {vessel}", "get_cylinders": "Checking the cylinders of {vessel}",
+    "get_trend": "Reading the history of {vessel}", "engine_curve": "Reading the engine curve of {vessel}", "compare_vessels": "Comparing the vessels",
+    "calculate_savings": "Adding up the savings", "simulate_adjustment": "Simulating a setting for {vessel}", "optimize_adjustments": "Running the constrained optimisation for {vessel}",
+    "apply_adjustment": "Preparing the adjustment proposal", "create_intervention": "Writing the intervention", "draft_message": "Drafting the message", "create_report": "Writing the report",
+}
+
+
+def step_label(c: AgentContext, name: str, arguments: Any) -> str:
+    """What is being done, in words, for the progress shown while the answer is prepared."""
+    said = str((arguments or {}).get("vessel") or "") if isinstance(arguments, dict) else ""
+    found = (c.db.get(models.Vessel, said) or next((v for v in c.db.query(models.Vessel) if v.name.casefold() == said.casefold()), None)) if said else None
+    vessel = found.name if found else (c.state.get("vessel") or {}).get("name") or "the vessel"
+    text = STEP_LABELS.get(name) or name.replace("_", " ").capitalize()
+    return text.format(vessel=vessel) + "…"
+
+
 def execute(c: AgentContext, name: str, arguments: Any) -> dict:
     definitions()
     s = CATALOGUE.get(name)

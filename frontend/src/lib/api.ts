@@ -30,6 +30,36 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   return data as T;
 }
 
+/** Sends a chat message and reports each step while NAVI works. Falls back to the plain request if streaming is not available:
+ *  the same key makes sure the message is answered once. */
+export async function sendStreaming<T>(chatId: string, body: unknown, onStep: (label: string) => void): Promise<T> {
+  const plain = () => api<T>(`chats/${chatId}/messages`, { body });
+  let r: Response;
+  try {
+    r = await fetch(`/api/v1/chats/${chatId}/messages/stream`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    throw new ApiError(0, "network", OFFLINE);
+  }
+  if (!r.ok || !r.body || !r.headers.get("content-type")?.startsWith("text/event-stream")) return plain();
+  const reader = r.body.getReader(), decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read().catch(() => ({ value: undefined, done: true }));
+    buffer += decoder.decode(value, { stream: !done });
+    const frames = buffer.split("\n\n");
+    buffer = frames.pop() ?? "";
+    for (const frame of frames) {
+      const event = frame.match(/^event: (.*)$/m)?.[1], data = frame.match(/^data: (.*)$/m)?.[1];
+      if (!event || !data) continue;
+      const parsed = JSON.parse(data);
+      if (event === "step") onStep(parsed.label);
+      if (event === "done") return parsed as T;
+      if (event === "error") throw new ApiError(500, parsed.error.code, parsed.error.message);
+    }
+    if (done) throw new ApiError(0, "network", OFFLINE);
+  }
+}
+
 /* When the chat changes something, the open pages update by themselves. */
 const listeners = new Set<() => void>();
 export const notify = () => listeners.forEach((f) => f());

@@ -336,7 +336,10 @@ def _decide(c, a):
     if a["decision"] == "confirm" and actions.is_rejection(c.message):
         raise Refused(refusal("invalid", "The person said no."))
     f = actions.confirm if a["decision"] == "confirm" else actions.reject
-    r = f(c.db, a["action_id"], c.user_id, actions.TEXT)
+    try:
+        r = f(c.db, a["action_id"], c.user_id, actions.TEXT)
+    except HTTPException as exc:  # returned, not raised: the proposal stays marked as no longer valid
+        return refusal("unavailable", http_message(exc) or "That proposal no longer holds.")
     c.actions.append(actions.card(r))
     c.confirmations.append(r.result_detail or "")
     return {"status": r.status, "kind": r.kind, "vessel_id": r.vessel_id, "outcome": r.result_detail}

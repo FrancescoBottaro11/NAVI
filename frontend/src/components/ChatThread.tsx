@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, notify, ApiError } from "@/lib/api";
+import { api, notify, sendStreaming, ApiError } from "@/lib/api";
 import type { Action, Message, MeasurementFile, PageContext } from "@/lib/types";
 import { Icon } from "./Icons";
 import { Mascot } from "./Brand";
@@ -26,25 +26,26 @@ export function RichText({ text }: { text: string }) {
 }
 
 const WAITING = ["Reading the data…", "Doing the calculations…", "Checking the limits…", "Almost there…"];
-function Thinking() {
+function Thinking({ step }: { step: string }) {
   const [i, setI] = useState(0);
   useEffect(() => { const t = setInterval(() => setI((x) => Math.min(x + 1, WAITING.length - 1)), 2600); return () => clearInterval(t); }, []);
-  return <div className="flex items-center gap-3 text-muted" role="status"><Mascot state="thinking" size={34} />{WAITING[i]}</div>;
+  return <div className="flex items-center gap-3 text-muted" role="status"><Mascot state="thinking" size={34} />{step || WAITING[i]}</div>;
 }
 
 export function ChatThread({ chatId, context, empty, initial, narrow = false }: { chatId: string; context?: PageContext; empty: (ask: (t: string) => void) => ReactNode; initial?: string | null; narrow?: boolean }) {
   const [messages, setMessages] = useState<Message[] | null>(null), [text, setText] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState<{ text: string; retry?: () => void } | null>(null);
+  const [step, setStep] = useState("");
   const [files, setFiles] = useState<MeasurementFile[]>([]), [over, setOver] = useState(false), [fresh, setFresh] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null), box = useRef<HTMLTextAreaElement>(null), picker = useRef<HTMLInputElement>(null), started = useRef<string | null>(null), sending = useRef(false);
 
   const send = useCallback(async (t: string, attached: MeasurementFile[] = [], key = crypto.randomUUID()) => {
     const clean = t.trim();
     if ((!clean && !attached.length) || sending.current) return;
-    sending.current = true; setBusy(true); setError(null); setText(""); setFiles([]);
+    sending.current = true; setBusy(true); setStep(""); setError(null); setText(""); setFiles([]);
     const mine = { id: `mine-${key}`, role: "user", text: clean, created_at: new Date().toISOString(), sources: [], cards: [], actions: [], followups: [], attachments: attached.map((f) => ({ id: f.id, file_name: f.file_name })), from_page: null, outcomes: [] } as Message;
     setMessages((m) => [...(m ?? []).filter((x) => x.id !== mine.id), mine]);
     try {
-      const r = await api<{ message: Message; updated_actions: Action[] }>(`chats/${chatId}/messages`, { body: { text: clean, attachments: attached.map((f) => f.id), key, context: context ?? { page: "chat" } } });
+      const r = await sendStreaming<{ message: Message; updated_actions: Action[] }>(chatId, { text: clean, attachments: attached.map((f) => f.id), key, context: context ?? { page: "chat" } }, setStep);
       const updated = new Map(r.updated_actions.map((a) => [a.action_id, a]));
       setMessages((m) => [...(m ?? []).map((x) => (x.actions.some((a) => updated.has(a.action_id)) ? { ...x, actions: x.actions.map((a) => updated.get(a.action_id) ?? a) } : x)), { ...r.message, actions: r.message.actions.map((a) => updated.get(a.action_id) ?? a) }]);
       setFresh(r.message.id);
@@ -95,7 +96,7 @@ export function ChatThread({ chatId, context, empty, initial, narrow = false }: 
                 </div>
               </div>
             ))}
-            {busy && <Thinking />}
+            {busy && <Thinking step={step} />}
             {error && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-[10px] border border-red bg-red-tint p-3"><span className="min-w-0 flex-1">{error.text}</span>{error.retry && <button className="btn btn-outline" onClick={error.retry}>Try again</button>}</div>}
           </div>
           <div ref={bottom} className="h-1" />

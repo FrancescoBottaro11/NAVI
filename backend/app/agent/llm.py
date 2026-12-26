@@ -56,6 +56,10 @@ class LLM:
         results (`{"navi": "result", "id": …, "output": …}`)."""
         raise NotImplementedError
 
+    def ping(self, timeout: float = 15.0) -> str:
+        """The smallest possible request, to check key and model. Returns the model that answered."""
+        return self.name
+
 
 _forced: LLM | None = None
 
@@ -77,11 +81,11 @@ def get_llm() -> LLM:
     if m == "openai":
         from app.agent.llm_openai import OpenAILLM
 
-        return OpenAILLM(s.openai_api_key, s.openai_model, s.openai_base_url or None)
+        return OpenAILLM(s.openai_api_key, s.openai_model, s.openai_base_url or None, style=s.openai_api_style)
     if m == "anthropic":
         from app.agent.llm_anthropic import AnthropicLLM
 
-        return AnthropicLLM(s.anthropic_api_key, s.anthropic_model)
+        return AnthropicLLM(s.anthropic_api_key, s.anthropic_model, use_fallback=s.anthropic_use_fallback)
     from app.brain.model import LocalBrain
 
     return LocalBrain()

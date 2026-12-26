@@ -7,6 +7,21 @@ function watch(page: Page) {
   return problems;
 }
 
+test("chat shows progress and the connection test answers", async ({ page }) => {
+  const problems = watch(page);
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Test connection" }).click();
+  await expect(page.getByText("The local brain needs no connection.")).toBeVisible();
+  await page.goto("/");
+  const streamed = page.waitForResponse((r) => r.url().includes("/messages/stream"));
+  await page.getByLabel("Message NAVI").fill("Can we trust the data of Ponente?");
+  await page.getByRole("button", { name: "Send" }).click();
+  const r = await streamed;
+  expect(r.headers()["content-type"]).toContain("text/event-stream");
+  await expect(page.getByText("From:").last()).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
 test("real vessel: noon reports, column preview, manual measurement, limits, sheet", async ({ page, request }, info) => {
   const problems = watch(page), name = `Loop ${info.project.name}`;
   const vessel = await (await request.post("/api/v1/vessels", { data: { name, power_kw: 12000, rpm: 100, dwt: 80000, type: "bulk_carrier", speed_knots: 14 } })).json();

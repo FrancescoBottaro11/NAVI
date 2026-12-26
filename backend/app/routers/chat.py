@@ -2,16 +2,25 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+import json
+import logging
+import queue
+import threading
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app import clock, models
+from app import db as database
 from app.agent import actions, chats, ledger, memories
 from app.agent.context import PageContext
 from app.agent.tools import today
 from app.db import get_db
+from app.errors import ModelError
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 USER = models.LOCAL_USER
 
@@ -58,6 +67,40 @@ def delete(chat_id: str, db: Session = Depends(get_db)):
 @router.post("/chats/{chat_id}/clear")
 def clear(chat_id: str, db: Session = Depends(get_db)):
     return chats.clear(db, USER, chat_id)
+
+
+@router.post("/chats/{chat_id}/messages/stream")
+def send_stream(chat_id: str, d: NewMessage):
+    """The same turn as below, telling what it is doing while it works. Nothing is saved before the final event."""
+    events: queue.Queue = queue.Queue()
+
+    def work() -> None:
+        db = database.session_factory()()
+        try:
+            chats.local_user(db)
+            since = clock.now_utc()
+            r = chats.send_message(db, USER, chat_id, d.text, attachment_ids=d.attachments, key=d.key, context=d.context, on_event=lambda e, p: events.put((e, p)))
+            events.put(("done", {"message": r, "updated_actions": chats.updated_actions(db, USER, chat_id, since)}))
+        except ModelError as exc:
+            logger.warning("Model: %s (%s)", exc.code, exc.cause)
+            events.put(("error", {"error": {"code": exc.code, "message": exc.message}}))
+        except HTTPException as exc:
+            events.put(("error", exc.detail if isinstance(exc.detail, dict) else {"error": {"code": "error", "message": str(exc.detail)}}))
+        except Exception:  # noqa: BLE001 - the stream must end with a readable event
+            logger.exception("Unexpected error in a streamed turn")
+            events.put(("error", {"error": {"code": "error", "message": "Something went wrong. Please try again in a moment."}}))
+        finally:
+            db.close()
+            events.put(None)
+
+    # The turn goes on even if the connection drops: asking again with the same key returns its answer
+    threading.Thread(target=work, daemon=True).start()
+
+    def frames():
+        while (item := events.get()) is not None:
+            yield f"event: {item[0]}\ndata: {json.dumps(item[1], ensure_ascii=False, default=str)}\n\n"
+
+    return StreamingResponse(frames(), media_type="text/event-stream", headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
 
 
 @router.post("/chats/{chat_id}/messages")

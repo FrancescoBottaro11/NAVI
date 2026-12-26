@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session
@@ -90,7 +91,7 @@ def _early_end(c: tools.AgentContext) -> TurnReply:
 
 
 def answer(db: Session, *, user_id: str, chat_id: str, message: str, history: list[dict], state: dict, attachments: list[dict] | None = None,
-           context: ValidContext | None = None) -> TurnReply:
+           context: ValidContext | None = None, on_event: Callable[[str, dict], None] | None = None) -> TurnReply:
     llm = get_llm()
     c = tools.AgentContext(db=db, user_id=user_id, chat_id=chat_id, message=message, history=history, state=state, context=context, attachments=attachments or [])
     if context is not None and context.vessel is not None:
@@ -150,6 +151,8 @@ def answer(db: Session, *, user_id: str, chat_id: str, message: str, history: li
         items.extend(step.raw)
         for call in step.calls:
             calls += 1
+            if on_event is not None:
+                on_event("step", {"tool": call.name, "label": tools.step_label(c, call.name, call.arguments)})
             result = tools.execute(c, call.name, call.arguments)
             if call.name in tools.WRITES and isinstance(result, dict) and "error" not in result and "missing" not in result:
                 writes_succeeded = True

@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_model: str = "gpt-5.1"
     openai_base_url: str = ""
+    # auto = Responses API on OpenAI, Chat Completions on a custom address (Ollama, vLLM, LiteLLM)
+    openai_api_style: str = "auto"
+    # Empty = on, except for Haiku models
+    anthropic_use_fallback: bool | None = None
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-opus-5-6"
 
