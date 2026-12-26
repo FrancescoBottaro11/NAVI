@@ -56,9 +56,38 @@ def esegui(comando: list[str], cartella: Path, errore: str, ambiente: dict | Non
 
 
 def occupata(porta: int) -> bool:
+    """Qualcuno risponde su questa porta, oppure il sistema non ce la lascia usare (Windows ne riserva alcune)."""
     with socket.socket() as s:
         s.settimeout(0.5)
-        return s.connect_ex(("127.0.0.1", porta)) == 0
+        if s.connect_ex(("127.0.0.1", porta)) == 0:
+            return True
+    with socket.socket() as s:
+        if not WINDOWS:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind(("127.0.0.1", porta))
+        except OSError:
+            return True
+    return False
+
+
+def porta_libera(da: int, esclusa: int = 0) -> int:
+    for porta in range(da, da + 200):
+        if porta != esclusa and not occupata(porta):
+            return porta
+    fine("non trovo una porta libera. Riavvia il computer e riprova.")
+
+
+def gia_acceso() -> bool:
+    """Navi risponde già? Se la porta è occupata si aspetta un po': forse un'altra finestra lo sta accendendo adesso."""
+    limite = time.time() + 12
+    while occupata(PORTA_APP):
+        if (risponde(f"http://127.0.0.1:{PORTA_APP}/api/v1/stato") or {}).get("modo"):
+            return True
+        if time.time() > limite:
+            break
+        time.sleep(1)
+    return False
 
 
 def risponde(url: str) -> dict | None:
@@ -110,17 +139,16 @@ def prepara_frontend(node: str, npm: str) -> dict:
 
 
 def main() -> None:
+    global PORTA_API, PORTA_APP, API, APP
     for uscita in (sys.stdout, sys.stderr):
         uscita.reconfigure(errors="replace")
     if not (3, 11) <= sys.version_info[:2] <= (3, 14):
         fine(f"serve Python da 3.11 a 3.14, qui c'è {sys.version.split()[0]}. Scaricalo da https://www.python.org/downloads/")
-    if occupata(PORTA_API) or occupata(PORTA_APP):
-        if (risponde(f"{APP}/api/v1/stato") or {}).get("modo"):
-            di(f"Navi è già acceso: {APP}")
-            if "--senza-browser" not in sys.argv:
-                webbrowser.open(APP)
-            return
-        fine(f"le porte {PORTA_API} o {PORTA_APP} sono usate da un altro programma. Chiudilo, oppure scegli altre porte con NAVI_PORTA_API e NAVI_PORTA_APP.")
+    if gia_acceso():
+        di(f"Navi è già acceso: {APP}")
+        if "--senza-browser" not in sys.argv:
+            webbrowser.open(APP)
+        return
     node, npm = shutil.which("node"), shutil.which("npm.cmd" if WINDOWS else "npm")
     if not node or not npm:
         fine("serve Node.js 20.9 o più recente. Scaricalo da https://nodejs.org/")
@@ -128,6 +156,10 @@ def main() -> None:
     if tuple(int(x) for x in versione.split(".")[:2]) < (20, 9):
         fine(f"serve Node.js 20.9 o più recente, qui c'è {versione}. Scaricalo da https://nodejs.org/")
     py = prepara_backend()
+    # Porte occupate da altri programmi: se ne prendono altre, senza toccare quei programmi
+    PORTA_API = porta_libera(PORTA_API)
+    PORTA_APP = porta_libera(PORTA_APP, PORTA_API)
+    API, APP = f"http://127.0.0.1:{PORTA_API}", f"http://localhost:{PORTA_APP}"
     ambiente = prepara_frontend(node, npm)
 
     di("Accendo Navi…")
