@@ -1,145 +1,155 @@
-"""La chat dall'inizio alla fine, con il cervello locale: ogni prova passa dal ciclo vero, dal registro e dal database."""
+"""The chat from start to finish, with the local brain: every test goes through the real loop, ledger and database."""
 
 import pytest
 
 from app import models
-from app.motore import chats
+from app.agent import chats
 
 
-def tipi(r):
-    return [s["tipo"] for s in r["schede"]]
+def kinds(r):
+    return [s["type"] for s in r["cards"]]
 
 
-def stati(r):
-    return [(a["tipo"], a["stato"]) for a in r["azioni"]]
+def states(r):
+    return [(a["kind"], a["status"]) for a in r["actions"]]
 
 
-@pytest.mark.parametrize("domanda, scheda, parola", [
-    ("Come va la flotta?", "classifica", "Grecale"),
-    ("perché la libecio consuma cosi tanto?", "diagnosi", "refrigerante"),
-    ("che problemi ci sono?", "diagnosi", "problemi aperti"),
-    ("qual è il problema più grave?", "diagnosi", "Grecale"),
-    ("come sta la Levante", "nave", "in ordine"),
-    ("mostrami i cilindri della Maestrale", "cilindri", "cilindro 4"),
-    ("andamento del consumo della Tramontana negli ultimi 6 mesi", "grafico", "salito"),
-    ("confronta Libeccio e Scirocco", "confronto", "Libeccio"),
-    ("che differenza c'è tra Scirocco e Ostro?", "confronto", "Scirocco"),
-    ("a che carico conviene navigare con la Libeccio?", "curva", "% di carico"),
-    ("ottimizza la Scirocco", "regolazione", "La applico?"),
-    ("e se alzo la pressione massima della Scirocco di 3 bar?", "simulazione", "g/kWh in meno"),
-    ("quanto stiamo sprecando?", "risparmio", "al giorno"),
-    ("che cosa guardo oggi?", "oggi", "Grecale"),
-    ("quanto costa il carburante?", "prezzi", "VLSFO"),
-    ("cos'è la turbosoffiante?", None, "turbina"),
-    ("apri la pagina interventi", "navigazione", "Interventi"),
-    ("che tempo fa a Genova?", None, "non mi occupo"),
-    ("voto cii della Libeccio", None, "**E**"),
+@pytest.mark.parametrize("question, card, word", [
+    ("How is the fleet?", "ranking", "Grecale"),
+    ("why is libecio burning so much?", "diagnosis", "cooler"),
+    ("what problems are there?", "diagnosis", "open problems"),
+    ("which is the most serious problem?", "diagnosis", "Grecale"),
+    ("how is Levante", "vessel", "good order"),
+    ("show me the cylinders of Maestrale", "cylinders", "cylinder 4"),
+    ("trend of Tramontana consumption over the last 6 months", "trend", "rose"),
+    ("compare Libeccio and Scirocco", "comparison", "Libeccio"),
+    ("what is the difference between Sciroco and Ostro?", "comparison", "Scirocco"),
+    ("at which load is it best to sail with Libeccio?", "curve", "% load"),
+    ("optimize Scirocco", "optimization", "Shall I apply it?"),
+    ("what if I raise Pmax by 3 bar on Scirocco?", "simulation", "g/kWh less"),
+    ("how much are we wasting?", "savings", "a day"),
+    ("what should I look at today?", "today", "Grecale"),
+    ("how much does fuel cost?", "prices", "VLSFO"),
+    ("what is a turbocharger?", None, "turbine"),
+    ("open the interventions page", "navigate", "Interventions"),
+    ("what is the weather in Genoa?", None, "not my job"),
+    ("CII rating of Libeccio", None, "**E**"),
+    ("Can I trust Ponente's data?", "diagnosis", "torque meter"),
 ])
-def test_domande(parla, domanda, scheda, parola):
-    r = parla(domanda)
-    assert parola in r["testo"], r["testo"]
-    assert (tipi(r) == [scheda]) if scheda else not tipi(r)
+def test_questions(talk, question, card, word):
+    r = talk(question)
+    assert word.lower() in r["text"].lower(), r["text"]
+    assert (kinds(r) == [card]) if card else not kinds(r)
 
 
-def test_dal_problema_al_risparmio_e_ritorno(parla, db):
-    parla("perché la Libeccio consuma tanto?")
-    assert stati(parla("sì")) == [("crea_intervento", "eseguita")]
-    assert stati(parla("entro fine mese")) == [("aggiorna_intervento", "eseguita")]
-    i = db.query(models.Intervento).filter(models.Intervento.stato != "fatto").one()
-    assert i.scadenza is not None
-    r = parla("ho pulito il refrigerante della Libeccio")
-    assert "conferma il risparmio" in r["testo"]
-    assert db.query(models.Risparmio).filter_by(nave_id="libeccio").count() == 1
-    assert stati(parla("annulla")) == [("aggiorna_intervento", "annullata")]
-    assert db.query(models.Risparmio).filter_by(nave_id="libeccio").count() == 0
-    assert db.query(models.Diagnosi).filter_by(nave_id="libeccio").one().stato != "risolta"
+@pytest.mark.parametrize("question", ["Can I trust Ponente's data?", "Is the Ponente measurement reliable?", "Show me the measurements of Ponente", "What is Ponente's consumption?"])
+def test_unreliable_measurement_is_announced_first(talk, question):
+    r = talk(question)
+    assert r["text"].startswith("**Warning: do not trust this measurement of Ponente.**"), r["text"]
+    assert "torque meter" in r["text"].lower() and "draft a message" in r["text"] and not r["actions"]
 
 
-def test_la_regolazione_chiede_conferma(parla, db):
-    parla("ottimizza la Scirocco")
-    r = parla("sì")
-    assert stati(r) == [("applica_regolazione", "in_attesa")]
-    assert not db.get(models.Nave, "scirocco").motore.regolazioni
-    assert stati(parla("sì")) == [("applica_regolazione", "confermata")]
+def test_from_problem_to_saving_and_back(talk, db):
+    talk("why is Libeccio burning so much?")
+    assert states(talk("yes")) == [("create_intervention", "executed")]
+    assert states(talk("by the end of the month")) == [("update_intervention", "executed")]
+    i = db.query(models.Intervention).filter(models.Intervention.status != "done").one()
+    assert i.due_date is not None
+    r = talk("we cleaned the air cooler on Libeccio")
+    assert "confirms the saving" in r["text"], r["text"]
+    assert db.query(models.Saving).filter_by(vessel_id="libeccio").count() == 1
+    assert states(talk("undo")) == [("update_intervention", "undone")]
+    assert db.query(models.Saving).filter_by(vessel_id="libeccio").count() == 0
+    assert db.query(models.Diagnosis).filter_by(vessel_id="libeccio").one().status != "resolved"
+
+
+def test_a_setting_asks_for_confirmation(talk, db):
+    talk("optimize Scirocco")
+    r = talk("yes")
+    assert states(r) == [("apply_adjustment", "pending")]
+    assert not db.get(models.Vessel, "scirocco").engine.adjustments
+    assert states(talk("go ahead")) == [("apply_adjustment", "confirmed")]
     db.expire_all()
-    assert db.get(models.Nave, "scirocco").motore.regolazioni
-    assert "Tramontana" in parla("e la Tramontana?")["testo"]
-    assert "al 50% di carico" in parla("e al 50%?")["testo"]
+    assert db.get(models.Vessel, "scirocco").engine.adjustments
+    assert "Tramontana" in talk("and Tramontana?")["text"]
+    assert "at 50% load" in talk("and at 50%?")["text"]
 
 
-def test_un_no_non_fa_niente(parla, db):
-    parla("elimina la nave Ostro")
-    assert stati(parla("no")) == [("elimina_nave", "rifiutata")]
-    assert db.get(models.Nave, "ostro") is not None
+def test_a_no_does_nothing(talk, db):
+    talk("delete the vessel Ostro")
+    assert states(talk("no")) == [("delete_vessel", "rejected")]
+    assert db.get(models.Vessel, "ostro") is not None
 
 
-def test_eliminare_una_nave(parla, db):
-    parla("elimina la nave Ostro")
-    parla("sì")
-    assert db.get(models.Nave, "ostro") is None and db.query(models.Misura).filter_by(nave_id="ostro").count() == 0
+def test_delete_a_vessel(talk, db):
+    talk("delete the vessel Ostro")
+    talk("yes")
+    assert db.get(models.Vessel, "ostro") is None and db.query(models.Measurement).filter_by(vessel_id="ostro").count() == 0
 
 
-def test_misura_dubbia_non_si_ottimizza(parla):
-    r = parla("ottimizza la Ponente")
-    assert "non è affidabile" in r["testo"] and not r["azioni"] and not r["schede"]
+def test_doubtful_measurement_is_not_optimised(talk):
+    r = talk("optimize Ponente")
+    assert "not reliable" in r["text"] and not r["actions"] and not r["cards"]
 
 
-def test_oltre_i_limiti_lo_dice(parla):
-    assert "Non farlo" in parla("e se alzo la pressione massima della Tramontana di 12 bar?")["testo"]
+def test_beyond_limits_it_says_so(talk):
+    assert "Do not do it" in talk("what if I raise Pmax by 12 bar on Tramontana?")["text"]
 
 
-def test_due_richieste_insieme(parla):
-    r = parla("programma la pulizia della carena sulla Grecale entro marzo e scrivi alla nave")
-    assert stati(r) == [("crea_intervento", "eseguita"), ("prepara_messaggio", "eseguita")]
+def test_two_requests_together(talk):
+    r = talk("schedule hull cleaning on Grecale by March and draft a message to the ship")
+    assert states(r) == [("create_intervention", "executed"), ("draft_message", "executed")]
 
 
-def test_misura_dettata_con_pochi_valori(parla, db):
-    parla("aggiungi una misura per la Ostro")
-    parla("carico 70%, consumo 172, pressione massima 150, compressione 128")
-    prima = {d.id for d in db.query(models.Diagnosi).filter_by(nave_id="ostro", stato="aperta")}
-    r = parla("sì")
-    assert stati(r) == [("aggiungi_misura", "confermata")]
+def test_dictated_measurement_with_few_values(talk, db):
+    talk("add a measurement for Ostro")
+    talk("load 70%, consumption 172, peak pressure 150, compression 128")
+    q = db.query(models.Diagnosis).filter_by(vessel_id="ostro", status="open")
+    before = {d.id for d in q}
+    r = talk("yes")
+    assert states(r) == [("add_measurement", "confirmed")]
     db.expire_all()
-    aperte = {d.id: d.guasto for d in db.query(models.Diagnosi).filter_by(nave_id="ostro", stato="aperta")}
-    assert prima <= set(aperte), "un problema non misurato non si chiude da solo"
-    assert "refrigerante_acqua" not in aperte.values(), "senza i dati del refrigerante non lo si accusa"
+    now = {d.id: d.fault for d in q}
+    assert before <= set(now), "a problem that was not measured does not close by itself"
+    assert "low_cooling_water" not in now.values(), "without the cooler data it is not blamed"
 
 
-def test_prezzo_nave_ricordi(parla, db):
-    assert "700" in parla("metti il vlsfo a 700")["testo"]
-    assert stati(parla("annulla")) == [("imposta_prezzo", "annullata")]
-    parla("mi chiamo Enrico")
-    assert "Enrico" in parla("ciao")["testo"]
-    parla("aggiungi la nave Bora")
-    assert stati(parla("12000")) == [("crea_nave", "in_attesa")]
-    parla("sì")
-    assert "nessuna misura" in parla("come sta la Bora?")["testo"]
+def test_price_vessel_memories(talk, db):
+    assert "700" in talk("set the VLSFO price to 700")["text"]
+    assert states(talk("undo")) == [("set_price", "undone")]
+    talk("my name is Henry")
+    assert "Henry" in talk("hello")["text"]
+    talk("add the vessel Bora")
+    assert states(talk("12000")) == [("create_vessel", "pending")]
+    talk("yes")
+    assert "no measurement" in talk("how is Bora?")["text"]
 
 
-def test_stessa_chiave_una_risposta(parla, db):
-    a = parla("crea il rapporto della flotta", chiave="k1")
-    b = parla("crea il rapporto della flotta", chiave="k1")
-    assert a["id"] == b["id"] and db.query(models.Rapporto).count() == 1
+def test_same_key_one_answer(talk, db):
+    a = talk("create the fleet report", key="k1")
+    b = talk("create the fleet report", key="k1")
+    assert a["id"] == b["id"] and db.query(models.Report).count() == 1
 
 
-def test_contesto_della_pagina(parla):
-    from app.motore.contesto import ContestoPagina
+def test_page_context(talk):
+    from app.agent.context import PageContext
 
-    r = parla("perché consuma troppo?", contesto=ContestoPagina(pagina="nave", nave_id="libeccio"))
-    assert "Libeccio" in r["testo"] and "refrigerante" in r["testo"]
+    r = talk("why does it burn so much?", context=PageContext(page="vessel", vessel_id="libeccio"))
+    assert "Libeccio" in r["text"] and "cooler" in r["text"]
 
 
-def test_ogni_suggerimento_si_capisce(db):
-    """I pulsanti sotto le risposte sono messaggi: nessuno deve finire in «non ho capito»."""
-    visti, coda = set(), [(None, x) for x in ["Come va la flotta?", "Che problemi ha la Libeccio?", "Ottimizza la Tramontana", "Quali interventi ci sono?", "Come sta la Ponente?", "Quanto stiamo sprecando?", "Mostrami i cilindri della Ostro", "Cos'è lo SFOC?"]]
-    while coda and len(visti) < 70:
-        prima, t = coda.pop(0)
-        if t in visti or t in ("Sì", "No", "Annulla", "Entro fine mese"):  # questi rispondono a una domanda precisa, provata sopra
+def test_every_suggestion_understood(db):
+    """The buttons under the answers are messages: none may end in "I am not sure what you need"."""
+    seen, queue = set(), [(None, x) for x in ["How is the fleet?", "What problems does Libeccio have?", "Optimize Tramontana", "Which interventions are there?", "How is Ponente?",
+                                              "How much are we wasting?", "Show me the cylinders of Ostro", "What is SFOC?"]]
+    while queue and len(seen) < 70:
+        before, t = queue.pop(0)
+        if t in seen or t in ("Yes", "No", "Undo", "By the end of the month"):  # these answer a precise question, tested above
             continue
-        visti.add(t)
-        chat = chats.crea(db, "utente_locale")["id"]
-        chats.manda_messaggio(db, "utente_locale", chat, prima or "come sta la Libeccio?")
-        r = chats.manda_messaggio(db, "utente_locale", chat, t)
-        assert "Non ho capito" not in r["testo"], t
-        coda += [(t, s) for s in r["seguiti"]]
-    assert len(visti) > 30
+        seen.add(t)
+        chat = chats.create(db, "utente_locale")["id"]
+        chats.send_message(db, "utente_locale", chat, before or "how is Libeccio?")
+        r = chats.send_message(db, "utente_locale", chat, t)
+        assert "I am not sure what you need" not in r["text"] and "I cannot explain that one" not in r["text"], (before, t, r["text"])
+        queue += [(t, s) for s in r["followups"]]
+    assert len(seen) > 30, len(seen)

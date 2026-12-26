@@ -1,4 +1,4 @@
-"""La chat, le azioni da confermare e i ricordi."""
+"""Chat, actions to confirm and memories."""
 
 from __future__ import annotations
 
@@ -6,106 +6,101 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app import models
+from app import clock, models
+from app.agent import actions, chats, ledger, memories
+from app.agent.context import PageContext
+from app.agent.tools import today
 from app.db import get_db
-from app.motore import azioni, chats, registro, ricordi
-from app.motore.contesto import ContestoPagina
-from app.motore.strumenti import oggi
 
 router = APIRouter()
-UTENTE = models.UTENTE_LOCALE
+USER = models.LOCAL_USER
 
 
-class NuovaChat(BaseModel):
-    titolo: str | None = Field(default=None, max_length=120)
+class NewChat(BaseModel):
+    title: str | None = Field(default=None, max_length=120)
 
 
-class Messaggio(BaseModel):
-    testo: str = Field(default="", max_length=4000)
-    allegati: list[str] = Field(default_factory=list, max_length=5)
-    chiave: str | None = Field(default=None, max_length=128)
-    contesto: ContestoPagina | None = None
+class NewMessage(BaseModel):
+    text: str = Field(default="", max_length=4000)
+    attachments: list[str] = Field(default_factory=list, max_length=5)
+    key: str | None = Field(default=None, max_length=128)
+    context: PageContext | None = None
 
 
-@router.get("/oggi")
-def leggi_oggi(db: Session = Depends(get_db)):
-    chats.principale(db, UTENTE)
-    return oggi(db, UTENTE)
+@router.get("/today")
+def read_today(db: Session = Depends(get_db)):
+    chats.main_chat(db, USER)
+    return today(db, USER)
 
 
-@router.get("/chat")
-def elenco(db: Session = Depends(get_db)):
-    chats.utente_locale(db)
-    return chats.elenco(db, UTENTE)
+@router.get("/chats")
+def list_chats(db: Session = Depends(get_db)):
+    chats.local_user(db)
+    return chats.all_of(db, USER)
 
 
-@router.post("/chat")
-def crea(d: NuovaChat, db: Session = Depends(get_db)):
-    chats.utente_locale(db)
-    return chats.crea(db, UTENTE, d.titolo)
+@router.post("/chats")
+def create(d: NewChat, db: Session = Depends(get_db)):
+    chats.local_user(db)
+    return chats.create(db, USER, d.title)
 
 
-@router.get("/chat/{chat_id}")
-def leggi(chat_id: str, db: Session = Depends(get_db)):
-    return chats.dettaglio(db, UTENTE, chat_id)
+@router.get("/chats/{chat_id}")
+def read(chat_id: str, db: Session = Depends(get_db)):
+    return chats.detail(db, USER, chat_id)
 
 
-@router.delete("/chat/{chat_id}", status_code=204)
-def elimina(chat_id: str, db: Session = Depends(get_db)):
-    chats.elimina(db, UTENTE, chat_id)
+@router.delete("/chats/{chat_id}", status_code=204)
+def delete(chat_id: str, db: Session = Depends(get_db)):
+    chats.delete(db, USER, chat_id)
 
 
-@router.post("/chat/{chat_id}/svuota")
-def svuota(chat_id: str, db: Session = Depends(get_db)):
-    return chats.svuota(db, UTENTE, chat_id)
+@router.post("/chats/{chat_id}/clear")
+def clear(chat_id: str, db: Session = Depends(get_db)):
+    return chats.clear(db, USER, chat_id)
 
 
-@router.post("/chat/{chat_id}/messaggi")
-def manda(chat_id: str, d: Messaggio, db: Session = Depends(get_db)):
-    chats.utente_locale(db)
-    prima = registro_ora()
-    r = chats.manda_messaggio(db, UTENTE, chat_id, d.testo, allegati_ids=d.allegati, chiave=d.chiave, contesto=d.contesto)
-    return {"messaggio": r, "azioni_aggiornate": chats.azioni_aggiornate(db, UTENTE, chat_id, prima)}
+@router.post("/chats/{chat_id}/messages")
+def send(chat_id: str, d: NewMessage, db: Session = Depends(get_db)):
+    chats.local_user(db)
+    since = clock.now_utc()
+    r = chats.send_message(db, USER, chat_id, d.text, attachment_ids=d.attachments, key=d.key, context=d.context)
+    return {"message": r, "updated_actions": chats.updated_actions(db, USER, chat_id, since)}
 
 
-def registro_ora():
-    from app import tempo
-
-    return tempo.ora_utc()
-
-
-def _esito(db: Session, r: models.Azione) -> dict:
+def _result(db: Session, r: models.Action) -> dict:
     db.commit()
-    return azioni.scheda(r)
+    return actions.card(r)
 
 
-@router.post("/azioni/{azione_id}/conferma")
-def conferma(azione_id: str, db: Session = Depends(get_db)):
-    return _esito(db, azioni.conferma(db, azione_id, UTENTE))
+@router.post("/actions/{action_id}/confirm")
+def confirm(action_id: str, db: Session = Depends(get_db)):
+    return _result(db, actions.confirm(db, action_id, USER))
 
 
-@router.post("/azioni/{azione_id}/rifiuta")
-def rifiuta(azione_id: str, db: Session = Depends(get_db)):
-    return _esito(db, azioni.rifiuta(db, azione_id, UTENTE))
+@router.post("/actions/{action_id}/reject")
+def reject(action_id: str, db: Session = Depends(get_db)):
+    return _result(db, actions.reject(db, action_id, USER))
 
 
-@router.post("/azioni/{azione_id}/annulla")
-def annulla(azione_id: str, db: Session = Depends(get_db)):
-    return _esito(db, azioni.annulla(db, azione_id, UTENTE))
+@router.post("/actions/{action_id}/undo")
+def undo(action_id: str, db: Session = Depends(get_db)):
+    return _result(db, actions.undo(db, action_id, USER))
 
 
-@router.get("/azioni")
-def storico(db: Session = Depends(get_db)):
-    righe = db.query(models.Azione).filter(models.Azione.user_id == UTENTE, models.Azione.stato != registro.NON_ESEGUITA).order_by(models.Azione.creata_il.desc()).limit(60).all()
-    return [{**azioni.scheda(r), "creata_il": r.creata_il.isoformat()} for r in righe]
+@router.get("/actions")
+def history(db: Session = Depends(get_db)):
+    A = models.Action
+    rows = db.query(A).filter(A.user_id == USER, A.status != ledger.NOT_EXECUTED).order_by(A.created_at.desc()).limit(60).all()
+    return [actions.card(r) for r in rows]
 
 
-@router.get("/ricordi")
-def elenco_ricordi(db: Session = Depends(get_db)):
-    return [{"id": r.id, "testo": r.testo} for r in ricordi.elenco(db, UTENTE)]
+@router.get("/memories")
+def list_memories(db: Session = Depends(get_db)):
+    return [{"id": r.id, "text": r.text} for r in memories.all_of(db, USER)]
 
 
-@router.delete("/ricordi/{ricordo_id}", status_code=204)
-def elimina_ricordo(ricordo_id: str, db: Session = Depends(get_db)):
-    ricordi.elimina(db, ricordo_id, UTENTE)
+@router.delete("/memories/{memory_id}", status_code=204)
+def delete_memory(memory_id: str, db: Session = Depends(get_db)):
+    memories.delete(db, memory_id, USER)
     db.commit()

@@ -1,4 +1,4 @@
-"""Errori: sempre lo stesso formato, con un messaggio in italiano che si può mostrare a chi usa Navi."""
+"""Errors: always the same envelope, with a plain English message that can be shown to the person using NAVI."""
 
 from __future__ import annotations
 
@@ -11,32 +11,32 @@ from fastapi.responses import JSONResponse
 logger = logging.getLogger(__name__)
 
 
-class ErroreModello(Exception):
-    """Il modello linguistico non ha risposto come serve. Il testo è in italiano e non contiene mai la richiesta né la chiave:
-    la causa tecnica resta in `causa`, solo per i registri."""
+class ModelError(Exception):
+    """The language model did not answer as needed. The message never contains the request or the key:
+    the technical cause stays in `cause`, for the logs only."""
 
-    def __init__(self, stato: int, codice: str, messaggio: str, causa: str = "") -> None:
-        super().__init__(messaggio)
-        self.stato, self.codice, self.messaggio, self.causa = stato, codice, messaggio, causa
-
-
-class RispostaMalformata(ErroreModello):
-    """Il modello ha risposto con qualcosa che non si può usare: vale un nuovo tentativo."""
+    def __init__(self, status: int, code: str, message: str, cause: str = "") -> None:
+        super().__init__(message)
+        self.status, self.code, self.message, self.cause = status, code, message, cause
 
 
-TEMPORANEI = {"limite_richieste", "sovraccarico", "tempo_scaduto", "rete"}
+class MalformedResponse(ModelError):
+    """The model answered with something unusable: worth one more attempt."""
 
 
-def e_temporaneo(exc: ErroreModello) -> bool:
-    return exc.codice in TEMPORANEI
+TEMPORARY = {"rate_limited", "overloaded", "timeout", "network"}
 
 
-def errore_http(stato: int, codice: str, messaggio: str) -> HTTPException:
-    return HTTPException(status_code=stato, detail={"error": {"code": codice, "message": messaggio}})
+def is_temporary(exc: ModelError) -> bool:
+    return exc.code in TEMPORARY
 
 
-def messaggio_http(exc: Exception) -> str | None:
-    """Il testo scritto dal server per un errore dei suoi servizi, oppure nulla."""
+def http_error(status: int, code: str, message: str) -> HTTPException:
+    return HTTPException(status_code=status, detail={"error": {"code": code, "message": message}})
+
+
+def http_message(exc: Exception) -> str | None:
+    """The text the server wrote for an error raised by its services, or nothing."""
     d = getattr(exc, "detail", None)
     if isinstance(d, dict) and isinstance(d.get("error"), dict):
         m = d["error"].get("message")
@@ -44,24 +44,24 @@ def messaggio_http(exc: Exception) -> str | None:
     return None
 
 
-def registra_gestori(app) -> None:
+def register_handlers(app) -> None:
     @app.exception_handler(HTTPException)
     async def _http(_: Request, exc: HTTPException):
-        corpo = exc.detail if isinstance(exc.detail, dict) and "error" in exc.detail else {"error": {"code": "errore", "message": str(exc.detail)}}
-        return JSONResponse(status_code=exc.status_code, content=corpo)
+        body = exc.detail if isinstance(exc.detail, dict) and "error" in exc.detail else {"error": {"code": "error", "message": str(exc.detail)}}
+        return JSONResponse(status_code=exc.status_code, content=body)
 
-    @app.exception_handler(ErroreModello)
-    async def _modello(_: Request, exc: ErroreModello):
-        logger.warning("Modello: %s (%s)", exc.codice, exc.causa)
-        return JSONResponse(status_code=exc.stato, content={"error": {"code": exc.codice, "message": exc.messaggio}})
+    @app.exception_handler(ModelError)
+    async def _model(_: Request, exc: ModelError):
+        logger.warning("Model: %s (%s)", exc.code, exc.cause)
+        return JSONResponse(status_code=exc.status, content={"error": {"code": exc.code, "message": exc.message}})
 
     @app.exception_handler(RequestValidationError)
-    async def _dati(_: Request, exc: RequestValidationError):
-        campi = [".".join(str(p) for p in e.get("loc", []) if p != "body") for e in exc.errors()]
-        testo = "Alcuni dati non vanno bene: " + ", ".join(c for c in campi if c) + "." if any(campi) else "Dati non validi."
-        return JSONResponse(status_code=422, content={"error": {"code": "dati_non_validi", "message": testo}})
+    async def _data(_: Request, exc: RequestValidationError):
+        fields = [".".join(str(p) for p in e.get("loc", []) if p != "body") for e in exc.errors()]
+        text = "Some of the data is not valid: " + ", ".join(c for c in fields if c) + "." if any(fields) else "Invalid data."
+        return JSONResponse(status_code=422, content={"error": {"code": "invalid_data", "message": text}})
 
     @app.exception_handler(Exception)
-    async def _imprevisto(_: Request, exc: Exception):
-        logger.exception("Errore imprevisto", exc_info=exc)
-        return JSONResponse(status_code=500, content={"error": {"code": "errore", "message": "Qualcosa è andato storto. Riprova tra un momento."}})
+    async def _unexpected(_: Request, exc: Exception):
+        logger.exception("Unexpected error", exc_info=exc)
+        return JSONResponse(status_code=500, content={"error": {"code": "error", "message": "Something went wrong. Please try again in a moment."}})

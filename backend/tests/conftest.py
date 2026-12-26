@@ -1,40 +1,42 @@
 import os
 import sqlite3
 
-os.environ["OPENBLAS_NUM_THREADS"] = "1"  # le prove girano in parallelo
-os.environ["PROVIDER_MODE"] = "locale"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"  # tests run in parallel
+os.environ["PROVIDER_MODE"] = "local"
 os.environ["DATABASE_URL"] = "sqlite://"
-os.environ["OSSERVA_CARTELLA"] = "false"
+os.environ["WATCH_INBOX"] = "false"
 
 import pytest
 
-from app import db as base
-from app.dati import demo
-from app.motore import chats, llm
+from app import db as database
+from app.agent import chats, llm
+from app.data import demo
 
 
 @pytest.fixture(scope="session")
-def _flotta():
-    """La flotta dimostrativa si calcola una volta sola e poi si copia, un database nuovo per ogni prova."""
-    base.usa_url("sqlite://")
-    base.crea_tabelle()
-    s = base.fabbrica_sessioni()()
-    demo.carica(s)
-    chats.utente_locale(s)
-    copia = sqlite3.connect(":memory:", check_same_thread=False)
-    base.motore().raw_connection().driver_connection.backup(copia)
+def _fleet():
+    """The demo fleet is computed once and then copied, a new database for every test."""
+    database.use_url("sqlite://")
+    database.init_db()
+    s = database.session_factory()()
+    demo.set_defaults(s)
+    demo.load(s)
+    chats.local_user(s)
+    s.commit()
+    copy = sqlite3.connect(":memory:", check_same_thread=False)
+    database.engine().raw_connection().driver_connection.backup(copy)
     s.close()
-    return copia
+    return copy
 
 
 @pytest.fixture()
-def db(_flotta):
-    base.usa_url("sqlite://")
-    _flotta.backup(base.motore().raw_connection().driver_connection)
-    s = base.fabbrica_sessioni()()
+def db(_fleet):
+    database.use_url("sqlite://")
+    _fleet.backup(database.engine().raw_connection().driver_connection)
+    s = database.session_factory()()
     yield s
     s.close()
-    llm.forza(None)
+    llm.force(None)
 
 
 @pytest.fixture()
@@ -47,13 +49,13 @@ def client(db):
 
 
 @pytest.fixture()
-def parla(db):
-    """Una conversazione: `parla("ciao")` manda un messaggio e restituisce la risposta."""
-    chat = chats.crea(db, "utente_locale")["id"]
+def talk(db):
+    """A conversation: `talk("hello")` sends a message and returns the answer."""
+    chat = chats.create(db, "utente_locale")["id"]
 
-    def f(testo, **k):
-        r = chats.manda_messaggio(db, "utente_locale", chat, testo, **k)
-        f.ultimo = r
+    def f(text, **k):
+        r = chats.send_message(db, "utente_locale", chat, text, **k)
+        f.last = r
         return r
 
     f.chat = chat

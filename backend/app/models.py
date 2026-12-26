@@ -1,4 +1,4 @@
-"""Tabelle. La prima parte è il dominio (navi, motori, misure…), la seconda è il motore di Toof (chat, azioni, ricordi, traccia)."""
+"""Tables. First the domain (vessels, engines, measurements…), then the conversation engine (chats, actions, memories, trace)."""
 
 from __future__ import annotations
 
@@ -7,362 +7,373 @@ from datetime import date, datetime
 from sqlalchemy import JSON, Boolean, Date, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db import Base, DataOraUTC
+from app.db import Base, UTCDateTime
 
-UTENTE_LOCALE = "utente_locale"
-
-# ---------------------------------------------------------------------------------------------------------------- dominio
-
-
-class Nave(Base):
-    __tablename__ = "navi"
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    nome: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
-    tipo: Mapped[str] = mapped_column(String(32), nullable=False)  # portacontainer | rinfusiera | petroliera | chimichiera | gasiera…
-    anno: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    portata_dwt: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # Rotta e posizione per la carta: [[lon, lat], …]; `avanzamento` 0-1 lungo la rotta
-    rotta_nome: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    rotta: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    avanzamento: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    velocita_nodi: Mapped[float | None] = mapped_column(Float, nullable=True)
-    stato: Mapped[str] = mapped_column(String(24), nullable=False, default="in navigazione")
-    carburante: Mapped[str] = mapped_column(String(16), nullable=False, default="VLSFO")
-    giorni_mare_anno: Mapped[int] = mapped_column(Integer, nullable=False, default=250)
-    # Parte delle emissioni che paga la CO2 europea (0-1)
-    quota_ue: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    direttore: Mapped[str | None] = mapped_column(String(80), nullable=True)
-    dimostrativa: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    creata_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
-
-    motore: Mapped[Motore | None] = relationship(back_populates="nave", uselist=False, cascade="all, delete-orphan")
+# The single local person. The value predates the English migration and is kept so existing ids do not change.
+LOCAL_USER = "utente_locale"
 
 
-class Motore(Base):
-    """Il motore principale della nave, con la prova al banco (il motore da nuovo) e i suoi limiti."""
+def _vessel_fk(**kw):
+    return mapped_column(String(64), ForeignKey("vessels.id", ondelete="CASCADE"), **kw)
 
-    __tablename__ = "motori"
+
+class SchemaVersion(Base):
+    """1 = legacy Italian schema, 2 = English schema."""
+
+    __tablename__ = "schema_version"
+
+    version: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    applied_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+
+# ------------------------------------------------------------------------------------------------------------------ domain
+
+
+class Vessel(Base):
+    __tablename__ = "vessels"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    nave_id: Mapped[str] = mapped_column(String(64), ForeignKey("navi.id", ondelete="CASCADE"), nullable=False, unique=True)
-    costruttore: Mapped[str] = mapped_column(String(48), nullable=False)
-    modello: Mapped[str] = mapped_column(String(64), nullable=False)
-    cilindri: Mapped[int] = mapped_column(Integer, nullable=False)
-    alesaggio_mm: Mapped[int] = mapped_column(Integer, nullable=False)
-    corsa_mm: Mapped[int] = mapped_column(Integer, nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
+    type: Mapped[str] = mapped_column(String(32), nullable=False)  # constants.VESSEL_TYPES
+    year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    dwt: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Route and position for the chart: [[lon, lat], …]; `progress` 0-1 along the route
+    route_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    route: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    progress: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    speed_knots: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="at_sea")
+    fuel: Mapped[str] = mapped_column(String(16), nullable=False, default="VLSFO")
+    sea_days_per_year: Mapped[int] = mapped_column(Integer, nullable=False, default=250)
+    # Share of emissions that pays the EU CO2 price (0-1)
+    eu_share: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    chief_engineer: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+
+    engine: Mapped[Engine | None] = relationship(back_populates="vessel", uselist=False, cascade="all, delete-orphan")
+
+
+class Engine(Base):
+    """The vessel's main engine, with its shop test (the engine when new) and its limits."""
+
+    __tablename__ = "engines"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    vessel_id: Mapped[str] = _vessel_fk(nullable=False, unique=True)
+    maker: Mapped[str] = mapped_column(String(48), nullable=False)
+    model: Mapped[str] = mapped_column(String(64), nullable=False)
+    cylinders: Mapped[int] = mapped_column(Integer, nullable=False)
+    bore_mm: Mapped[int] = mapped_column(Integer, nullable=False)
+    stroke_mm: Mapped[int] = mapped_column(Integer, nullable=False)
     mcr_kw: Mapped[float] = mapped_column(Float, nullable=False)
-    mcr_giri: Mapped[float] = mapped_column(Float, nullable=False)
-    controllo: Mapped[str] = mapped_column(String(16), nullable=False, default="elettronico")  # elettronico | camme
-    turbo_modello: Mapped[str] = mapped_column(String(64), nullable=False, default="")
-    turbo_numero: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    ordine_scoppio: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    # [{carico, potenza_kw, giri, sfoc, pmax, pcomp, pscav, t_scarico_valvola, …}] alle condizioni ISO
-    prova_banco: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    limiti: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
-    # Regolazioni in uso adesso, come scarto da quelle della prova al banco
-    regolazioni: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
-    # Solo per i motori dimostrativi: com'è fatto davvero il motore simulato (guasti, gemello). Mai mostrato né dato al modello.
-    simulazione: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    mcr_rpm: Mapped[float] = mapped_column(Float, nullable=False)
+    control: Mapped[str] = mapped_column(String(16), nullable=False, default="electronic")  # electronic | camshaft
+    tc_model: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    tc_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    firing_order: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    # [{load, power_kw, rpm, sfoc, pmax, pcomp, pscav, t_exh, …}] at ISO conditions
+    shop_test: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    limits: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    # Settings in use now, as offsets from the shop test settings
+    adjustments: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    # Demo engines only: how the simulated engine really is (faults, coefficients). Never shown, never given to the model.
+    simulation: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
 
-    nave: Mapped[Nave] = relationship(back_populates="motore")
+    vessel: Mapped[Vessel] = relationship(back_populates="engine")
 
 
-class Misura(Base):
-    """Un controllo di prestazione: i valori letti a bordo in un momento, a carico stabile."""
+class Measurement(Base):
+    """A performance check: values read on board at one moment, at a steady load."""
 
-    __tablename__ = "misure"
-    __table_args__ = (Index("ix_misure_nave_presa", "nave_id", "presa_il"),)
+    __tablename__ = "measurements"
+    __table_args__ = (Index("ix_measurements_vessel_taken", "vessel_id", "taken_at"),)
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    nave_id: Mapped[str] = mapped_column(String(64), ForeignKey("navi.id", ondelete="CASCADE"), nullable=False)
-    presa_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
-    origine: Mapped[str] = mapped_column(String(16), nullable=False, default="file")  # file | mano | demo | prova
-    nome_file: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    carico: Mapped[float] = mapped_column(Float, nullable=False)  # frazione della potenza massima
-    valori: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
-    cilindri: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    # Risultati dell'analisi: valori corretti ISO, attesi, scostamenti, qualità, costo
-    analisi: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
-    regolazioni: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)  # quelle in uso al momento della misura
-    impronta: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)  # contro le importazioni doppie
-    creata_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
+    vessel_id: Mapped[str] = _vessel_fk(nullable=False)
+    taken_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="file")  # file | manual | demo | test
+    file_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    load: Mapped[float] = mapped_column(Float, nullable=False)  # fraction of maximum power
+    values: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    cylinders: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    # Analysis results: ISO-corrected, expected, deviations, quality, excess
+    analysis: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    adjustments: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)  # in use when the measurement was taken
+    fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)  # against double imports
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
 
 
-class RapportoGiornaliero(Base):
-    """Il «noon report»: ogni giorno a mezzogiorno la nave dice quanta strada ha fatto e quanto ha consumato."""
-
-    __tablename__ = "rapporti_giornalieri"
-    __table_args__ = (Index("ux_giornalieri_nave_giorno", "nave_id", "giorno", unique=True),)
+class NoonReport(Base):
+    __tablename__ = "noon_reports"
+    __table_args__ = (Index("ux_noon_vessel_day", "vessel_id", "day", unique=True),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    nave_id: Mapped[str] = mapped_column(String(64), ForeignKey("navi.id", ondelete="CASCADE"), nullable=False)
-    giorno: Mapped[date] = mapped_column(Date, nullable=False)
-    ore_mare: Mapped[float] = mapped_column(Float, nullable=False, default=24.0)
-    miglia: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    velocita: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    carico: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    consumo_t: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    spreco_t: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)  # tonnellate in più rispetto al motore da nuovo
-    vento_beaufort: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    scorrimento_pct: Mapped[float | None] = mapped_column(Float, nullable=True)  # perdita di velocità della carena, in %
+    vessel_id: Mapped[str] = _vessel_fk(nullable=False)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    sea_hours: Mapped[float] = mapped_column(Float, nullable=False, default=24.0)
+    miles: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    speed: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    load: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    consumption_t: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    excess_t: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)  # tonnes above the new engine
+    wind_beaufort: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    slip_pct: Mapped[float | None] = mapped_column(Float, nullable=True)  # hull speed loss, %
 
 
-class Diagnosi(Base):
-    """Una causa trovata: che cosa, quanto è sicura, quanto costa, che cosa fare."""
+class Diagnosis(Base):
+    """A cause that was found: what, how confident the model is, what it costs."""
 
-    __tablename__ = "diagnosi"
-    __table_args__ = (Index("ix_diagnosi_nave_stato", "nave_id", "stato"),)
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    nave_id: Mapped[str] = mapped_column(String(64), ForeignKey("navi.id", ondelete="CASCADE"), nullable=False)
-    misura_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    guasto: Mapped[str] = mapped_column(String(48), nullable=False)  # codice della scheda in dati/guasti.py
-    cilindro: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    fiducia: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)  # 0-1
-    gravita: Mapped[str] = mapped_column(String(16), nullable=False, default="media")  # alta | media | bassa
-    costo_g_kwh: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    intensita: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    prove: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # che cosa l'ha fatta pensare
-    stato: Mapped[str] = mapped_column(String(16), nullable=False, default="aperta")  # aperta | in_lavorazione | risolta | ignorata
-    nota: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    aperta_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
-    aggiornata_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
-    chiusa_il: Mapped[datetime | None] = mapped_column(DataOraUTC, nullable=True)
-
-
-class Intervento(Base):
-    __tablename__ = "interventi"
-    __table_args__ = (Index("ix_interventi_nave_stato", "nave_id", "stato"),)
+    __tablename__ = "diagnoses"
+    __table_args__ = (Index("ix_diagnoses_vessel_status", "vessel_id", "status"),)
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    nave_id: Mapped[str] = mapped_column(String(64), ForeignKey("navi.id", ondelete="CASCADE"), nullable=False)
-    diagnosi_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    titolo: Mapped[str] = mapped_column(String(200), nullable=False)
-    descrizione: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    priorita: Mapped[str] = mapped_column(String(8), nullable=False, default="media")  # alta | media | bassa
-    dove: Mapped[str] = mapped_column(String(24), nullable=False, default="in mare")  # in mare | in porto | in bacino
-    scadenza: Mapped[date | None] = mapped_column(Date, nullable=True)
-    stato: Mapped[str] = mapped_column(String(16), nullable=False, default="da_fare")  # da_fare | in_corso | fatto
-    risparmio_usd_giorno: Mapped[float | None] = mapped_column(Float, nullable=True)
-    versione: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    creato_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
-    completato_il: Mapped[datetime | None] = mapped_column(DataOraUTC, nullable=True)
+    vessel_id: Mapped[str] = _vessel_fk(nullable=False)
+    measurement_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    fault: Mapped[str] = mapped_column(String(48), nullable=False)  # card code in data/faults.py
+    cylinder: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)  # 0-1
+    severity: Mapped[str] = mapped_column(String(16), nullable=False, default="medium")  # high | medium | low
+    cost_g_kwh: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    intensity: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    evidence: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # what pointed to it
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="open")  # constants.DIAGNOSIS_STATES
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    opened_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
-class Ottimizzazione(Base):
-    """Una ricerca delle regolazioni migliori, con tutte le sue prove, i vincoli e il consiglio finale."""
-
-    __tablename__ = "ottimizzazioni"
-    __table_args__ = (Index("ix_ottimizzazioni_nave", "nave_id", "creata_il"),)
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    nave_id: Mapped[str] = mapped_column(String(64), ForeignKey("navi.id", ondelete="CASCADE"), nullable=False)
-    misura_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    carico: Mapped[float] = mapped_column(Float, nullable=False)
-    partenza: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
-    consigliata: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
-    prove: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    vincoli: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    carta: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)  # la griglia per disegnare la «carta del motore»
-    risparmio_g_kwh: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    incertezza_g_kwh: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    # calcolata | proposta | applicata | verificata | scartata
-    stato: Mapped[str] = mapped_column(String(16), nullable=False, default="calcolata")
-    misura_verifica_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    risparmio_verificato_g_kwh: Mapped[float | None] = mapped_column(Float, nullable=True)
-    creata_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
-    applicata_il: Mapped[datetime | None] = mapped_column(DataOraUTC, nullable=True)
-    verificata_il: Mapped[datetime | None] = mapped_column(DataOraUTC, nullable=True)
-
-
-class Risparmio(Base):
-    """Il conto dei risparmi verificati: entra qui solo quello che una misura successiva ha confermato."""
-
-    __tablename__ = "risparmi"
+class Intervention(Base):
+    __tablename__ = "interventions"
+    __table_args__ = (Index("ix_interventions_vessel_status", "vessel_id", "status"),)
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    nave_id: Mapped[str] = mapped_column(String(64), ForeignKey("navi.id", ondelete="CASCADE"), nullable=False, index=True)
-    origine: Mapped[str] = mapped_column(String(16), nullable=False)  # regolazione | intervento
-    origine_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    descrizione: Mapped[str] = mapped_column(String(200), nullable=False)
+    vessel_id: Mapped[str] = _vessel_fk(nullable=False)
+    diagnosis_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    priority: Mapped[str] = mapped_column(String(8), nullable=False, default="medium")
+    location: Mapped[str] = mapped_column(String(24), nullable=False, default="at_sea")
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="todo")
+    saving_usd_day: Mapped[float | None] = mapped_column(Float, nullable=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class Optimization(Base):
+    """A search for better settings, with all its trials, constraints and the final advice."""
+
+    __tablename__ = "optimizations"
+    __table_args__ = (Index("ix_optimizations_vessel", "vessel_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    vessel_id: Mapped[str] = _vessel_fk(nullable=False)
+    measurement_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    load: Mapped[float] = mapped_column(Float, nullable=False)
+    baseline: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    recommended: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    trials: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    constraints: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    chart: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)  # grid for the engine chart
+    saving_g_kwh: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    uncertainty_g_kwh: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    # calculated | proposed | applied | verified | discarded
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="calculated")
+    verification_measurement_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    verified_saving_g_kwh: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    applied_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class Saving(Base):
+    """Verified savings only: an entry exists once a later measurement confirmed it."""
+
+    __tablename__ = "savings"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    vessel_id: Mapped[str] = _vessel_fk(nullable=False, index=True)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)  # adjustment | intervention
+    source_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    description: Mapped[str] = mapped_column(String(200), nullable=False)
     g_kwh: Mapped[float] = mapped_column(Float, nullable=False)
-    t_giorno: Mapped[float] = mapped_column(Float, nullable=False)
-    dal: Mapped[date] = mapped_column(Date, nullable=False)
+    t_day: Mapped[float] = mapped_column(Float, nullable=False)
+    since: Mapped[date] = mapped_column(Date, nullable=False)
 
 
-class Rapporto(Base):
-    __tablename__ = "rapporti"
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    nave_id: Mapped[str | None] = mapped_column(String(64), ForeignKey("navi.id", ondelete="CASCADE"), nullable=True, index=True)
-    titolo: Mapped[str] = mapped_column(String(200), nullable=False)
-    tipo: Mapped[str] = mapped_column(String(24), nullable=False)  # nave | flotta
-    contenuto: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
-    creato_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
-
-
-class MessaggioBordo(Base):
-    """Un messaggio pronto per la nave. Navi non spedisce nulla: si copia o si apre nella propria posta."""
-
-    __tablename__ = "messaggi_bordo"
+class Report(Base):
+    __tablename__ = "reports"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    nave_id: Mapped[str] = mapped_column(String(64), ForeignKey("navi.id", ondelete="CASCADE"), nullable=False, index=True)
-    oggetto: Mapped[str] = mapped_column(String(200), nullable=False)
-    testo: Mapped[str] = mapped_column(Text, nullable=False)
-    stato: Mapped[str] = mapped_column(String(16), nullable=False, default="bozza")  # bozza | consegnato
-    creato_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
+    vessel_id: Mapped[str | None] = _vessel_fk(nullable=True, index=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)  # vessel | fleet
+    content: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
 
 
-class Impostazione(Base):
-    """Prezzi, costo della CO2 e altre impostazioni di Navi (chiave, valore)."""
+class VesselMessage(Base):
+    """A message ready for the vessel. NAVI sends nothing: copy it or open it in your own mail."""
 
-    __tablename__ = "impostazioni"
-
-    chiave: Mapped[str] = mapped_column(String(64), primary_key=True)
-    valore: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)  # {"v": …}
-    aggiornata_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
-
-
-class FileImportato(Base):
-    """Ogni file letto, con com'è andata: così la stessa misura non entra due volte e si vede che cosa è arrivato."""
-
-    __tablename__ = "file_importati"
+    __tablename__ = "vessel_messages"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    nome_file: Mapped[str] = mapped_column(String(200), nullable=False)
-    origine: Mapped[str] = mapped_column(String(16), nullable=False, default="pagina")  # pagina | chat | cartella
-    impronta: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    contenuto: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)  # righe lette e colonne riconosciute
-    # letto | importato | errore | scartato
-    stato: Mapped[str] = mapped_column(String(16), nullable=False, default="letto")
-    esito: Mapped[str] = mapped_column(String(500), nullable=False, default="")
-    misure: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # id delle misure create
+    vessel_id: Mapped[str] = _vessel_fk(nullable=False, index=True)
+    subject: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")  # draft | delivered
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+
+
+class Setting(Base):
+    """Prices, CO2 cost and other NAVI settings (key, value)."""
+
+    __tablename__ = "settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)  # {"v": …}
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+
+
+class ImportedFile(Base):
+    """Every file read and how it went, so the same measurement does not enter twice."""
+
+    __tablename__ = "imported_files"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    file_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="page")  # page | chat | inbox
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    content: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)  # rows read and columns recognised
+    # read | imported | error | discarded
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="read")
+    outcome: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    measurements: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # ids of the measurements created
     chat_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
-    creato_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
 
 
-# ------------------------------------------------------------------------------------------------ motore di Toof: conversazione
+# ------------------------------------------------------------------------------------------------------------ conversation
 
 
-class Utente(Base):
-    __tablename__ = "utenti"
+class User(Base):
+    __tablename__ = "users"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    nome: Mapped[str] = mapped_column(String(80), nullable=False, default="")
-    creato_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
 
 
 class Chat(Base):
-    __tablename__ = "chat"
+    __tablename__ = "chats"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    titolo: Mapped[str] = mapped_column(String(256), nullable=False)
-    principale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    user_id: Mapped[str] = mapped_column(String(64), ForeignKey("utenti.id"), nullable=False, index=True)
-    aggiornata_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
-    # Stato della conversazione, scritto SOLO dal server (nave in discussione, entità recenti, offerta aperta)
-    stato: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
-    stato_versione: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    # «Pulisci chat» la aumenta: un turno che finisce con un valore diverso da quello letto all'inizio non salva nulla
-    epoca_pulizia: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    title: Mapped[str] = mapped_column(String(256), nullable=False)
+    is_main: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    user_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"), nullable=False, index=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    # Conversation state, written ONLY by the server (vessel under discussion, recent items, open offer)
+    state: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    state_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # "Clear chat" increments it: a turn that ends with a different value saves nothing
+    clear_epoch: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
-    messaggi: Mapped[list[Messaggio]] = relationship(
-        back_populates="chat", cascade="all, delete-orphan", order_by="(Messaggio.creato_il, Messaggio.posizione)"
-    )
+    messages: Mapped[list[Message]] = relationship(back_populates="chat", cascade="all, delete-orphan", order_by="(Message.created_at, Message.position)")
 
 
-class Messaggio(Base):
-    __tablename__ = "messaggi"
+class Message(Base):
+    __tablename__ = "messages"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    chat_id: Mapped[str] = mapped_column(String(64), ForeignKey("chat.id", ondelete="CASCADE"), nullable=False, index=True)
-    posizione: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    ruolo: Mapped[str] = mapped_column(String(16), nullable=False)  # utente | navi
-    testo: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    creato_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
-    fonti: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # da dove vengono i dati della risposta
-    schede: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # grafici e tabelle, preparati dal server
-    azioni: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    seguiti: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # frasi pronte per continuare
-    allegati: Mapped[list | None] = mapped_column(JSON, nullable=True)
-    da: Mapped[str | None] = mapped_column(String(160), nullable=True)  # la pagina da cui è partito il messaggio
+    chat_id: Mapped[str] = mapped_column(String(64), ForeignKey("chats.id", ondelete="CASCADE"), nullable=False, index=True)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    role: Mapped[str] = mapped_column(String(16), nullable=False)  # user | navi
+    text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    sources: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # where the data in the answer comes from
+    cards: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # charts and tables, prepared by the server
+    actions: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    followups: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # ready-made next sentences
+    attachments: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    from_page: Mapped[str | None] = mapped_column(String(160), nullable=True)
 
-    chat: Mapped[Chat] = relationship(back_populates="messaggi")
+    chat: Mapped[Chat] = relationship(back_populates="messages")
 
 
-class Turno(Base):
-    """Una riga per ogni turno: solo metadati (mai testi), per capire perché un turno è andato male."""
+class Turn(Base):
+    """One row per turn: metadata only (never text), to understand why a turn went wrong."""
 
-    __tablename__ = "turni"
-    __table_args__ = (Index("ux_turni_chat_chiave", "chat_id", "chiave_idempotenza", unique=True),)
+    __tablename__ = "turns"
+    __table_args__ = (Index("ux_turns_chat_key", "chat_id", "idempotency_key", unique=True),)
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     chat_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     user_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    messaggio_utente_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    messaggio_navi_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    iniziato_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False, index=True)
-    durata_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    modello: Mapped[str] = mapped_column(String(128), nullable=False, default="")
-    chiamate_modello: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    token_input: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    token_output: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    strumenti: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # [{nome, durata_ms, esito, errore}]
-    azioni: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    esito: Mapped[str] = mapped_column(String(32), nullable=False, default="ok")  # ok | fornitore | strumento_fallito | errore
-    errore: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    chiave_idempotenza: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    user_message_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    navi_message_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, index=True)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    model: Mapped[str] = mapped_column(String(128), nullable=False, default="")
+    model_calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    tools: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # [{name, duration_ms, outcome, error}]
+    actions: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    outcome: Mapped[str] = mapped_column(String(32), nullable=False, default="ok")  # ok | provider | tool_failed | error
+    error: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
 
-class Azione(Base):
-    """Registro delle azioni: una riga per ogni azione eseguita (con «Annulla») o in attesa di conferma, e per ogni tentativo fallito."""
+class Action(Base):
+    """Action ledger: one row per action executed (with Undo) or waiting for confirmation, and per failed attempt."""
 
-    __tablename__ = "azioni"
-    __table_args__ = (Index("ix_azioni_chat_stato", "chat_id", "stato"), Index("ix_azioni_chat_chiave", "chat_id", "chiave_operazione"))
+    __tablename__ = "actions"
+    __table_args__ = (Index("ix_actions_chat_status", "chat_id", "status"), Index("ix_actions_chat_key", "chat_id", "operation_key"))
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     chat_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     user_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    turno_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    messaggio_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    tipo: Mapped[str] = mapped_column(String(48), nullable=False)
-    parametri: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)  # solo ciò che serve a eseguirla o annullarla
-    stato: Mapped[str] = mapped_column(String(16), nullable=False)  # valori in costanti.STATI
-    rif_tipo: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    rif_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    nave_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    etichetta: Mapped[str] = mapped_column(String(300), nullable=False, default="")
-    dettagli: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # righe mostrate sulla scheda: [{nome, valore}]
-    creata_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
-    scade_il: Mapped[datetime | None] = mapped_column(DataOraUTC, nullable=True)  # fine di «Annulla» o della conferma
-    decisa_il: Mapped[datetime | None] = mapped_column(DataOraUTC, nullable=True)
-    origine_decisione: Mapped[str | None] = mapped_column(String(16), nullable=True)  # pulsante | testo | sistema
-    esito_codice: Mapped[str | None] = mapped_column(String(24), nullable=True)  # valori in costanti.ESITI
-    esito_dettaglio: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    chiave_operazione: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    superata_da: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    turn_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    message_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    kind: Mapped[str] = mapped_column(String(48), nullable=False)
+    params: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)  # only what is needed to run or undo it
+    status: Mapped[str] = mapped_column(String(16), nullable=False)  # constants.ACTION_STATES
+    ref_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    ref_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    vessel_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    label: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    details: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # rows on the card: [{name, value}]
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)  # end of Undo or confirmation window
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(16), nullable=True)  # button | text | system
+    result_code: Mapped[str | None] = mapped_column(String(24), nullable=True)  # constants.RESULT_CODES
+    result_detail: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    operation_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    superseded_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
-class Ricordo(Base):
-    """Memoria duratura: nasce solo da una richiesta esplicita («ricordati che…»)."""
+class Memory(Base):
+    """Long-term memory: created only on explicit request ("remember that…")."""
 
-    __tablename__ = "ricordi"
+    __tablename__ = "memories"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    nave_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
-    chiave: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    testo: Mapped[str] = mapped_column(Text, nullable=False)
-    creato_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
+    vessel_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
 
 
-class Preferenza(Base):
-    __tablename__ = "preferenze"
+class Preference(Base):
+    __tablename__ = "preferences"
 
     user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    chiave: Mapped[str] = mapped_column(String(48), primary_key=True)
-    valore: Mapped[str] = mapped_column(String(200), nullable=False)
-    aggiornata_il: Mapped[datetime] = mapped_column(DataOraUTC, nullable=False)
+    key: Mapped[str] = mapped_column(String(48), primary_key=True)
+    value: Mapped[str] = mapped_column(String(200), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
