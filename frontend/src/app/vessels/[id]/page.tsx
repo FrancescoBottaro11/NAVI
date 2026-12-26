@@ -10,7 +10,7 @@ import { Icon } from "@/components/Icons";
 import { DiagnosisActions } from "@/components/DiagnosisActions";
 import { VesselForm } from "@/components/VesselForm";
 import { EngineSchematic } from "@/components/EngineSchematic";
-import { SavingsList, DiagnosisCard, QuantityTable } from "@/components/Cards";
+import { SavingsList, DiagnosisCard, QuantityTable, Range } from "@/components/Cards";
 import { api, notify, useData } from "@/lib/api";
 import { ago, day, num, signed, usd, vesselType } from "@/lib/format";
 import type { Curve, Trend, VesselDetail } from "@/lib/types";
@@ -34,7 +34,7 @@ export default function VesselPage() {
         <p className="mt-2 text-center text-[0.9375rem] text-muted">{n.diagnoses.length ? `In red: ${n.diagnoses.map((d) => d.name.toLowerCase()).join(", ")}.` : m ? "No part shows a problem." : "The engine stays still until a measurement arrives."}</p></div>
       {!m ? <Empty title="No measurements yet">Load a file from the <Link href={`/data?vessel=${n.id}`} className="link">Data</Link> page, or dictate the values to NAVI in chat.</Empty> : <>
         <dl className="mb-9 grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
-          <div><dt className="field-label mb-1">Waste</dt><dd>{n.reliable ? <Money value={n.waste.usd_day} className="text-[2rem]" /> : <HealthBadge health="data" />}{n.reliable && n.waste.usd_year > 0 && <div className="mt-1 text-[0.9375rem] text-muted">{usd(n.waste.usd_year)} a year</div>}</dd></div>
+          <div><dt className="field-label mb-1">Waste</dt><dd>{n.reliable ? <Money value={n.waste.usd_day} className="text-[2rem]" /> : <HealthBadge health="data" />}{n.reliable && n.waste.usd_day > 0 && <div className="mt-1 text-[0.9375rem]"><Range cost={n.waste} /></div>}{n.reliable && n.waste.usd_year > 0 && <div className="mt-1 text-[0.9375rem] text-muted">{usd(n.waste.usd_year)} a year</div>}</dd></div>
           <div><dt className="field-label mb-1">Specific fuel consumption (SFOC)</dt><dd><BigNumber value={n.sfoc} dec={1} unit="g/kWh" className="text-[2rem]" /><div className="mt-1 text-[0.9375rem] text-muted">new engine {num(n.sfoc_expected, 1)} ({signed((n.sfoc ?? 0) - (n.sfoc_expected ?? 0), 1)})</div></dd></div>
           <div><dt className="field-label mb-1">Fuel burned</dt><dd><BigNumber value={n.fuel_t_day} dec={1} unit="t a day" className="text-[2rem]" /><div className="mt-1 text-[0.9375rem] text-muted">at {num((n.load ?? 0) * 100)}% load</div></dd></div>
           <div><dt className="field-label mb-1">CO₂ rating of the year (estimate)</dt><dd><span className="text-[2rem] font-semibold leading-none">{n.cii?.rating ?? "–"}</span>{n.cii && <div className="mt-1 text-[0.9375rem] text-muted">{n.cii.ratio > 1 ? `${num((n.cii.ratio - 1) * 100)}% above the required value` : `${num((1 - n.cii.ratio) * 100)}% below the required value`}</div>}{n.cii_note && <div className="mt-1 text-[0.8125rem] text-muted">{n.cii_note}</div>}</dd></div>

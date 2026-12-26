@@ -59,6 +59,9 @@ def cost_per_tonne(fuel: str, eu_share: float, prices: dict, *, year: int | None
     return price + eu_share * (ets + fueleu_usd_per_tonne(fuel, prices, year or clock.today().year, lng_cycle))
 
 
+COST_Z = 1.64  # a 90% range
+
+
 def tonnes_per_day(g_kwh: float, power_kw: float, hours: float = 24.0) -> float:
     return g_kwh * power_kw * hours / 1e6
 

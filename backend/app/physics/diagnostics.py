@@ -21,7 +21,12 @@ INTENSITY_MEAN, INTENSITY_SIGMA = 1.0, 0.7
 INTENSITY_MIN = 0.3  # lighter than this is not a fault worth reporting
 CYLINDER_SIGMA = {"pmax": 1.3, "pcomp": 1.2, "t_exh": 7.0}
 # Every signature is an estimate: besides noise, it can be wrong by this fraction
-SIGNATURE_ERROR = 0.15
+SIGNATURE_ERROR = 0.25
+# The hypothesis "none of the known faults": any deviation, several sigma wide, with a small prior
+UNKNOWN = "unknown_anomaly"
+UNKNOWN_PRIOR, UNKNOWN_SPREAD = 0.03, 4.0
+# Signatures are uncalibrated templates: no diagnosis is presented as more certain than this
+MAX_CONFIDENCE, MAX_CALIBRATED = 0.90, 0.95
 # Quantities that move in proportion to the air flowing
 SCALED = {"pmax", "pcomp", "pscav", "dp_cooler", "dp_filter", "backpressure"}
 
@@ -75,7 +80,7 @@ def _evidence(dev: dict[str, float], signature: dict[str, float]) -> list[dict]:
     return sorted(out, key=lambda p: -p["weight"])[:5]
 
 
-def diagnose_engine(dev: dict[str, float], scale: float = 1.0) -> list[Finding]:
+def diagnose_engine(dev: dict[str, float], scale: float = 1.0, cap: float = MAX_CONFIDENCE) -> list[Finding]:
     """`scale`: at low load pressures and pressure drops move in proportion to the air flowing."""
     channels = [c for c in CHANNELS if c in dev]
     if len(channels) < 3:
@@ -96,8 +101,11 @@ def diagnose_engine(dev: dict[str, float], scale: float = 1.0) -> list[Finding]:
             hypotheses.append(idx)
             scores.append(ev + log_no.sum() + (log_pi - log_no)[idx].sum())
             intensities.append(a)
+    var_unknown = (UNKNOWN_SPREAD * sigma) ** 2
+    scores.append(float(-0.5 * np.sum(np.log(2 * np.pi * var_unknown) + d**2 / var_unknown)) + log_no.sum() + np.log(UNKNOWN_PRIOR))
     p = np.exp(np.array(scores) - max(scores))
     p /= p.sum()
+    unknown, p = float(p[-1]), p[:-1]
     found = []
     for i, s in enumerate(ENGINE_FAULTS):
         having = [(p[j], intensities[j][h.index(i)]) for j, h in enumerate(hypotheses) if i in h]
@@ -107,11 +115,27 @@ def diagnose_engine(dev: dict[str, float], scale: float = 1.0) -> list[Finding]:
         if confidence >= THRESHOLD:
             a = sum(q * v for q, v in having) / confidence
             if evidence := _evidence(dev, s.signature):  # without a clear signal nobody is accused
-                found.append(Finding(s.code, float(min(confidence, 0.99)), float(a), float(a * s.signature.get("sfoc", 0.0)), evidence=evidence))
+                found.append(Finding(s.code, float(min(confidence, cap)), float(a), float(a * s.signature.get("sfoc", 0.0)), evidence=evidence))
+    if unknown >= THRESHOLD and (out := _out_of_range(dev)):
+        found.append(Finding(UNKNOWN, float(min(unknown, cap)), 1.0, 0.0, evidence=out))
     return sorted(found, key=lambda t: -t.cost_g_kwh)
 
 
-def diagnose_cylinders(cylinders: list[dict]) -> list[Finding]:
+def _out_of_range(dev: dict[str, float]) -> list[dict]:
+    """The readings furthest from normal, whatever the direction."""
+    out = []
+    for k, s in dev.items():
+        q = QUANTITIES.get(k)
+        if q and abs(s) / q.sigma >= 2:
+            out.append({"key": k, "name": q.name, "delta": round(s, max(q.decimals, 1) if q.relative else q.decimals), "unit": q.unit, "weight": round(abs(s) / q.sigma, 1)})
+    return sorted(out, key=lambda p: -p["weight"])[:5]
+
+
+def match_tier(confidence: float) -> str:
+    return "High match" if confidence >= 0.8 else "Moderate match" if confidence >= 0.65 else "Possible match"
+
+
+def diagnose_cylinders(cylinders: list[dict], cap: float = MAX_CONFIDENCE) -> list[Finding]:
     """Each cylinder against the median of the others: a defect common to all is not confused with one cylinder's."""
     if len(cylinders) < 4:
         return []
@@ -144,7 +168,7 @@ def diagnose_cylinders(cylinders: list[dict]) -> list[Finding]:
             {"key": k, "name": names[k][0], "delta": round(v, names[k][2]), "unit": names[k][1], "weight": round(abs(v) / CYLINDER_SIGMA[k], 1)}
             for k, v in deltas.items() if abs(v) > 2 * CYLINDER_SIGMA[k]
         ]
-        found.append(Finding(s.code, float(min(p[j], 0.99)), a, a * s.signature.get("sfoc", 0.0), c["n"], sorted(evidence, key=lambda q: -q["weight"])))
+        found.append(Finding(s.code, float(min(p[j], cap)), a, a * s.signature.get("sfoc", 0.0), c["n"], sorted(evidence, key=lambda q: -q["weight"])))
     return sorted(found, key=lambda t: -t.cost_g_kwh)
 
 

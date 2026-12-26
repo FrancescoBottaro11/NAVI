@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app import clock, models
 from app.data.faults import CARDS
-from app.physics import costs
+from app.physics import costs, diagnostics
 from app.physics.channels import AMBIENT, CHANNELS, QUANTITIES
 from app.physics.curves import ShopCurve
 from app.physics.twin import levers
@@ -73,6 +73,16 @@ def _rounded(s: dict) -> dict:
     return {k: round(v, 2 if k == "t_day" else 0) for k, v in s.items()}
 
 
+def _with_range(mid: dict, low: dict, high: dict) -> dict:
+    """The cost with its 90% range, from the noise of the consumption measurement (or the spread of the hull slip)."""
+    return {**_rounded(mid), "usd_day_low": round(low["usd_day"]), "usd_day_high": round(high["usd_day"])}
+
+
+def _noise_range(vessel: models.Vessel, g: float, power: float, p: dict, sigmas: float = 1.0) -> tuple[dict, dict]:
+    spread = costs.COST_Z * QUANTITIES["sfoc"].sigma * sigmas
+    return _waste(vessel, max(g - spread, 0.0) if g else 0.0, power, p), _waste(vessel, g + spread if g else 0.0, power, p)
+
+
 def fault_name(d: models.Diagnosis) -> str:
     return CARDS[d.fault].name + (f" (cylinder {d.cylinder})" if d.cylinder else "")
 
@@ -83,13 +93,17 @@ def diagnosis_dict(db: Session, d: models.Diagnosis, vessel: models.Vessel | Non
     m = db.get(models.Measurement, d.measurement_id) if d.measurement_id else latest_measurement(db, vessel.id)
     load = m.load if m else 0.7
     if d.fault == "fouled_hull":
-        cost = _waste_t(vessel, analysis.hull_cost(vessel, d.intensity, load), p)
+        low, high = analysis.slip_range(db, vessel.id, d.intensity)
+        mid, lo, hi = (_waste_t(vessel, analysis.hull_cost(vessel, x, load), p) for x in (d.intensity, low, high))
     else:
-        cost = _waste(vessel, d.cost_g_kwh, vessel.engine.mcr_kw * load, p)
+        mid = _waste(vessel, d.cost_g_kwh, vessel.engine.mcr_kw * load, p)
+        lo, hi = _noise_range(vessel, d.cost_g_kwh, vessel.engine.mcr_kw * load, p)
+    cost = _with_range(mid, lo, hi)
     jobs = db.query(models.Intervention).filter_by(diagnosis_id=d.id).all()
     return {
         "id": d.id, "vessel_id": vessel.id, "vessel": vessel.name, "fault": d.fault, "name": fault_name(d), "cylinder": d.cylinder, "family": s.family, "confidence": d.confidence,
-        "severity": d.severity, "status": d.status, "g_kwh": d.cost_g_kwh, "cost": _rounded(cost), "plain": s.plain, "why_fuel": s.why_fuel, "check": s.check,
+        "severity": d.severity, "status": d.status, "g_kwh": d.cost_g_kwh, "cost": cost,
+        "match": diagnostics.match_tier(d.confidence), "plain": s.plain, "why_fuel": s.why_fuel, "check": s.check,
         "remedy": s.remedy, "location": s.location, "duration": s.duration, "urgency": s.urgency, "adjustable": s.adjustable, "evidence": d.evidence, "note": d.note,
         "opened_at": d.opened_at.isoformat(), "closed_at": d.closed_at.isoformat() if d.closed_at else None,
         "interventions": [{"id": i.id, "title": i.title, "status": i.status} for i in jobs],
@@ -115,6 +129,10 @@ def summary(db: Session, vessel: models.Vessel, p: dict | None = None) -> dict:
     engine_waste = _waste(vessel, (m.analysis.get("excess_g") or 0) if m else 0, engine.mcr_kw * load, p)
     hull_waste = _waste_t(vessel, analysis.hull_cost(vessel, hull.intensity, load) if hull else 0, p)
     total = {k: engine_waste[k] + hull_waste[k] for k in _WASTE_KEYS}
+    low, high = _noise_range(vessel, (m.analysis.get("excess_g") or 0) if m else 0, engine.mcr_kw * load, p)
+    hull_low, hull_high = hull_waste, hull_waste
+    if hull:
+        hull_low, hull_high = (_waste_t(vessel, analysis.hull_cost(vessel, x, load), p) for x in analysis.slip_range(db, vessel.id, hull.intensity))
     an = m.analysis if m else {}
     daily = costs.tonnes_per_day(costs.actual_g_kwh(an.get("iso", {}).get("sfoc") or 0, vessel.fuel), engine.mcr_kw * load)
     new_year = clock.today().replace(month=1, day=1)
@@ -126,7 +144,7 @@ def summary(db: Session, vessel: models.Vessel, p: dict | None = None) -> dict:
         "speed_knots": vessel.speed_knots, "fuel": vessel.fuel, "fuel_name": FUEL_NAMES.get(vessel.fuel, vessel.fuel), "chief_engineer": vessel.chief_engineer, "is_demo": vessel.is_demo,
         "engine": f"{engine.maker} {engine.model}", "power_kw": engine.mcr_kw, "health": health(m, active), "load": load if m else None,
         "sfoc": an.get("iso", {}).get("sfoc"), "sfoc_expected": an.get("expected", {}).get("sfoc"), "excess_g": an.get("excess_g", 0.0) if m else None, "reliable": an.get("reliable", False),
-        "waste": _rounded(total), "waste_engine": _rounded(engine_waste), "waste_hull": _rounded(hull_waste), "fuel_t_day": round(daily, 1),
+        "waste": _with_range(total, {"usd_day": low["usd_day"] + hull_low["usd_day"]}, {"usd_day": high["usd_day"] + hull_high["usd_day"]}) if total["usd_day"] else _with_range(total, total, total), "waste_engine": _rounded(engine_waste), "waste_hull": _rounded(hull_waste), "fuel_t_day": round(daily, 1),
         "cost_per_tonne": round(cost_per_tonne(vessel, p)), "last_measurement": m.taken_at.isoformat() if m else None,
         "problems": [{"id": d.id, "name": fault_name(d), "severity": d.severity, "g_kwh": d.cost_g_kwh} for d in active], "cii": rating, "cii_note": cii_note,
     }
@@ -153,10 +171,11 @@ def fleet(db: Session) -> dict:
     vessels.sort(key=lambda v: -v["waste"]["usd_day"])
     total = lambda k: round(sum(v["waste"][k] for v in vessels), 2 if k == "t_day" else 0)
     s = savings(db, p=p)
+    attributed = sum(diagnosis_dict(db, d, p=p)["cost"]["usd_day"] for d in active_diagnoses(db))
     return {
         "vessels": vessels,
         "totals": {"vessels": len(vessels), "waste": {k: total(k) for k in _WASTE_KEYS}, "fuel_t_day": round(sum(v["fuel_t_day"] for v in vessels), 1),
-                   "problems": sum(len(v["problems"]) for v in vessels), "saving_usd_day": s["usd_day"], "saving_usd_so_far": s["usd_so_far"]},
+                   "problems": sum(len(v["problems"]) for v in vessels), "attributed_usd_day": attributed, "unexplained_usd_day": total("usd_day") - attributed, "saving_usd_day": s["usd_day"], "saving_usd_so_far": s["usd_so_far"]},
         "is_demo": any(v["is_demo"] for v in vessels),
     }
 
@@ -187,8 +206,9 @@ def cylinders(m: models.Measurement) -> list[dict]:
         for k, (warn, alarm) in {"pmax": (3, 5), "pcomp": (3, 5), "t_exh": (20, 40)}.items():
             if c.get(k) is None:
                 continue
-            mean = statistics.mean([x[k] for x in m.cylinders if x.get(k) is not None])
-            s = c[k] - mean
+            # against the median of the other cylinders, as the diagnosis does
+            others = [x[k] for x in m.cylinders if x is not c and x.get(k) is not None]
+            s = c[k] - statistics.median(others) if others else 0.0
             row |= {k: c[k], f"{k}_delta": round(s, 1), f"{k}_status": "alarm" if abs(s) >= alarm else "warning" if abs(s) >= warn else "ok"}
         out.append(row)
     return out

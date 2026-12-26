@@ -5,6 +5,7 @@ import pytest
 from app import models
 from app.data.faults import CARDS
 from app.physics import costs, iso, simulator
+from app.physics import diagnostics
 from app.services import analysis
 
 
@@ -120,3 +121,38 @@ def test_eu_co2_and_fueleu():
     assert costs.fueleu_usd_per_tonne("VLSFO", p, 2030) > vlsfo
     assert costs.fueleu_usd_per_tonne("LNG", p, 2026, "diesel_2s") < 0
     assert costs.fueleu_usd_per_tonne("VLSFO", {**p, "fueleu_surplus_eur_tco2e": 200}, 2026) == pytest.approx(2 * vlsfo)
+
+
+def test_cylinder_chart_matches_the_diagnosis(db):
+    from app.services import views
+
+    for m in db.query(models.Measurement).filter_by(vessel_id="maestrale").order_by(models.Measurement.taken_at.desc()).limit(1):
+        chart = {c["n"]: c for c in views.cylinders(m)}
+        for f in diagnostics.diagnose_cylinders(m.cylinders):
+            for e in f.evidence:
+                assert chart[f.cylinder][f"{e['key']}_delta"] == pytest.approx(e["delta"], abs=0.5 if e["key"] == "t_exh" else 0.05)
+
+
+def test_contradictory_readings_are_an_unknown_anomaly():
+    dev = {"sfoc": 0.0, "pmax": 12.0, "pcomp": 0.0, "pscav": -0.3, "t_exh": 50.0, "t_before_tc": 0.0, "tc_speed": 0.0}
+    found = diagnostics.diagnose_engine(dev)
+    assert diagnostics.UNKNOWN in [f.fault for f in found]
+    assert all(f.confidence <= 0.7 for f in found if f.fault != diagnostics.UNKNOWN)
+
+
+def test_confidence_is_capped(db):
+    engine = db.get(models.Vessel, "levante").engine
+    engine.simulation = {**engine.simulation, "faults": [{"code": "fouled_air_cooler", "intensity": 1.3}]}
+    v, c = simulator.measure(engine, 0.7, {}, {"t_air": 30, "t_water": 25, "p_ambient": 1010}, 3)
+    assert max(f.confidence for f in analysis.analyse(engine, v, c, 0.7, {})[1]) == pytest.approx(0.90)
+    engine.limits = {**engine.limits, "calibrated_signatures": True}
+    assert 0.90 < max(f.confidence for f in analysis.analyse(engine, v, c, 0.7, {})[1]) <= 0.95
+
+
+def test_fleet_waste_ties_out_with_the_open_problems(db):
+    from app.services import views
+
+    t = views.fleet(db)["totals"]
+    assert t["attributed_usd_day"] + t["unexplained_usd_day"] == t["waste"]["usd_day"]
+    d = next(x for x in (views.diagnosis_dict(db, d) for d in views.active_diagnoses(db, "libeccio")) if x["family"] != "measurement")
+    assert d["cost"]["usd_day_low"] < d["cost"]["usd_day"] < d["cost"]["usd_day_high"] and d["match"] == "High match"

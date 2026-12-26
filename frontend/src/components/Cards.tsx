@@ -28,10 +28,15 @@ export function Ranking({ vessels, max }: { vessels: Vessel[]; max?: number }) {
   );
 }
 
+export function Range({ cost }: { cost: { usd_day_low?: number; usd_day_high?: number } }) {
+  if (cost.usd_day_high === undefined || cost.usd_day_high === cost.usd_day_low) return null;
+  return <span className="block text-[0.8125rem] font-normal text-muted">likely {usd(cost.usd_day_low ?? 0)} to {usd(cost.usd_day_high)}</span>;
+}
+
 export function DiagnosisCard({ d, compact = false, hideVessel = false, children }: { d: Diagnosis; compact?: boolean; hideVessel?: boolean; children?: React.ReactNode }) {
   const top = Math.max(...d.evidence.map((p) => p.weight), 1);
   return (
-    <article className="@container">
+    <article className={`@container ${d.fault === "unknown_anomaly" ? "-m-1 rounded-md border border-land-border bg-land/40 p-3" : ""}`}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">{!hideVessel && <VesselName id={d.vessel_id} name={d.vessel} className="text-lg" />}
           <h3 className="text-lg font-semibold leading-snug">{d.name}</h3></div>
@@ -39,8 +44,8 @@ export function DiagnosisCard({ d, compact = false, hideVessel = false, children
       </div>
       <p className="mt-1.5 max-w-[65ch]">{d.plain}</p>
       <dl className="mt-3 flex flex-wrap gap-x-7 gap-y-2">
-        {d.family !== "measurement" && <div><dt className="field-label">Costs</dt><dd className="font-semibold">{d.cost.usd_day ? `${usd(d.cost.usd_day)} a day` : "little, for now"}</dd></div>}
-        <div><dt className="field-label">Model confidence</dt><dd className="font-semibold">{num(Math.min(d.confidence, 0.99) * 100)}%</dd></div>
+        {d.family !== "measurement" && <div><dt className="field-label">Costs</dt><dd className="font-semibold">{d.cost.usd_day ? `${usd(d.cost.usd_day)} a day` : "little, for now"}{d.cost.usd_day ? <Range cost={d.cost} /> : null}</dd></div>}
+        <div><dt className="field-label">Model confidence</dt><dd className="font-semibold">{d.match}, {num(d.confidence * 100)}%</dd></div>
         <div><dt className="field-label">Where</dt><dd className="font-semibold">{place(d.location)}</dd></div>
         <div><dt className="field-label">Time</dt><dd className="font-semibold">{d.duration}</dd></div>
       </dl>
@@ -49,6 +54,7 @@ export function DiagnosisCard({ d, compact = false, hideVessel = false, children
         {d.evidence.length > 0 && <div><div className="field-label mb-1">What shows it</div>
           {d.evidence.slice(0, compact ? 3 : 5).map((p) => <div key={p.key} className="mb-1.5"><div className="flex justify-between gap-3 text-[0.9375rem]"><span className="min-w-0">{p.name}</span><b className="whitespace-nowrap font-semibold tabular-nums">{signed(p.delta, Number.isInteger(p.delta) ? 0 : Math.abs(p.delta) < 1 ? 2 : 1)} {p.unit}</b></div><div className="h-1 rounded bg-rule"><div className="h-1 rounded bg-blue" style={{ width: `${Math.min(100, (p.weight / top) * 100)}%` }} /></div></div>)}</div>}
       </div>
+      {d.family !== "measurement" && d.fault !== "fouled_hull" && <p className="mt-2 text-[0.8125rem] text-muted">Based on generic engine fault signatures; verify on board before opening machinery.</p>}
       {children}
     </article>
   );

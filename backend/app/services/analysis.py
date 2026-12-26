@@ -56,10 +56,11 @@ def analyse(engine: models.Engine, values: dict, cylinders: list[dict], load: fl
     drift = min(dev.get("pmax", 0.0) - (float(x[0, 0]) if group[0].key in ("pmax", "vit") else 0.0), 0.0)
     e = effects(x, group, load, expected.get("pscav") or 3.0, drift=drift)
     clean = {k: s - float(e[k][0]) if k in e else s for k, s in dev.items()}
-    found = diagnostics.diagnose_engine(clean, simulator.load_scale(curve, load))
+    cap = diagnostics.MAX_CALIBRATED if (engine.limits or {}).get("calibrated_signatures") else diagnostics.MAX_CONFIDENCE
+    found = diagnostics.diagnose_engine(clean, simulator.load_scale(curve, load), cap)
     # A late injection already compensated by the setting is no longer a problem to solve
     found = [t for t in found if not (t.fault == "retarded_injection" and dev.get("pmax", 0) > -3)]
-    found += diagnostics.diagnose_cylinders(cylinders)
+    found += diagnostics.diagnose_cylinders(cylinders, cap)
     doubtful = next((t for t in found if CARDS[t.fault].family == "measurement" and t.cylinder is None), None)
     rise = dev.get("sfoc")
     if doubtful is not None:
@@ -153,6 +154,16 @@ def recent_slip(db: Session, vessel_id: str, days: int = 21) -> float | None:
     N = models.NoonReport
     rows = db.query(N.slip_pct).filter(N.vessel_id == vessel_id, N.slip_pct.is_not(None), N.wind_beaufort <= 5).order_by(N.day.desc()).limit(days).all()
     return float(np.median([r[0] for r in rows])) if len(rows) >= 5 else None
+
+
+def slip_range(db: Session, vessel_id: str, slip: float, days: int = 21) -> tuple[float, float]:
+    """Interquartile range of the calm-sea slip readings around the diagnosed value."""
+    N = models.NoonReport
+    rows = db.query(N.slip_pct).filter(N.vessel_id == vessel_id, N.slip_pct.is_not(None), N.wind_beaufort <= 5).order_by(N.day.desc()).limit(days).all()
+    if len(rows) < 5:
+        return slip, slip
+    low, high = np.percentile([r[0] for r in rows], [25, 75])
+    return float(min(low, slip)), float(max(high, slip))
 
 
 def hull_cost(vessel: models.Vessel, slip: float, load: float) -> float:

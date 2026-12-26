@@ -256,6 +256,9 @@ def p_diagnosis(c: Ctx, i: Intent):
     if p["family"] == "hull":
         text = (f"The engine of **{name}** is fine: the problem is outside. {p['plain']} It loses {n(p['evidence'][0]['delta'], 1)}% of speed at the same power, "
                 f"which costs about **{usd(p['cost']['usd_day'])} a day**, {usd(p['cost']['usd_year'])} a year.")
+    elif p["fault"] == "unknown_anomaly":
+        signs = listing([f"{low(e['name'])} {'+' if e['delta'] > 0 else ''}{n(e['delta'], 1)} {e['unit']}" for e in p["evidence"][:4]])
+        text = f"On **{name}** the readings do not match any fault I know: {signs}. {p['why_fuel']} {p['check']}"
     else:
         start = (f"**{name}** burns **{n(r['excess_g'], 1)} g/kWh** more than the new engine: about **{usd(r['waste']['usd_day'])} a day**, {usd(r['waste']['usd_year'])} a year."
                  if r["excess_g"] else f"The consumption of **{name}** is still normal, but there is a problem.")

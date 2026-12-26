@@ -35,6 +35,9 @@ Two consumption corrections are used, chosen per engine (`iso_pmax_mode`; defaul
 | Turbocharger efficiency from 67 to 64% | +2 g/kWh | Found, [S60MC6 guide](https://engine.od.ua/ufiles/MAN-S60mc6.pdf) |
 | Cooling water +10 °C | +1.0 g/kWh | Found, [MAN 5510-0074](https://www.man-es.com/docs/default-source/marine/tools/5510-0074-03.pdf) |
 | Balanced cylinders | Pmax and Pcomp within ±3 bar of the average | Found, [queseas](https://www.queseas.com/t/rules-for-the-proper-evaluation-of-m-e-performance-two-stroke-man-es/663) |
+| Unknown-anomaly hypothesis | prior 0.03, 4 sigma wide on every reading | **Estimate** |
+| Signature error and confidence cap | 25% of the signature; at most 90% (95% for engines tagged with calibrated signatures) | **Estimate** |
+| Cost range | ±1.64 × 1.0 g/kWh of consumption noise (90%); hull: interquartile range of the calm-sea speed loss | **Estimate** |
 | **How much each fault moves each value** | the whole signature table | **Estimate** |
 | **Measurement uncertainty, fault frequency, job duration** | | **Estimate** |
 

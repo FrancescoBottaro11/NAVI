@@ -1,4 +1,4 @@
-export type Waste = { t_day: number; usd_day: number; usd_year: number; t_year: number; co2_t_year: number };
+export type Waste = { t_day: number; usd_day: number; usd_year: number; t_year: number; co2_t_year: number; usd_day_low?: number; usd_day_high?: number };
 export type Health = "ok" | "warning" | "alarm" | "data" | "no_data";
 export type Cii = { rating: string; attained: number; required: number; ratio: number };
 export type Vessel = {
@@ -7,10 +7,10 @@ export type Vessel = {
   waste: Waste; waste_engine: Waste; waste_hull: Waste; fuel_t_day: number; cost_per_tonne: number; last_measurement: string | null;
   problems: { id: string; name: string; severity: string; g_kwh: number }[]; cii: Cii | null; cii_note?: string | null;
 };
-export type Totals = { vessels: number; waste: Waste; fuel_t_day: number; problems: number; saving_usd_day: number; saving_usd_so_far: number };
+export type Totals = { vessels: number; waste: Waste; fuel_t_day: number; problems: number; saving_usd_day: number; saving_usd_so_far: number; attributed_usd_day: number; unexplained_usd_day: number };
 export type Evidence = { key: string; name: string; delta: number; unit: string; weight: number };
 export type Diagnosis = {
-  id: string; vessel_id: string; vessel: string; fault: string; name: string; cylinder: number | null; family: string; confidence: number; severity: string; status: string; g_kwh: number; cost: Waste; plain: string; why_fuel: string;
+  id: string; vessel_id: string; vessel: string; fault: string; name: string; cylinder: number | null; family: string; match: string; confidence: number; severity: string; status: string; g_kwh: number; cost: Waste; plain: string; why_fuel: string;
   check: string; remedy: string; location: string; duration: string; urgency: string; adjustable: boolean; evidence: Evidence[]; note: string; opened_at: string; closed_at: string | null; interventions: unknown[];
 };
 export type Lever = { key: string; name: string; unit: string; min: number; max: number; step: number; explanation: string; location: string; current: number };

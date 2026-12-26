@@ -94,6 +94,11 @@ _C = [
          "It is not waste: it is a figure to ignore.", "Swap the thermometer with a neighbouring cylinder's and see whether the error follows it.",
          "Replace the thermometer.", "at_sea", "under an hour", "with routine maintenance",
          {}, {"pmax": 0, "pcomp": 0, "t_exh": -60}, frequency=0.03, family="measurement"),
+    # The open world: what the cards above do not explain
+    Card("unknown_anomaly", "Unclassified engine anomaly", "Several readings are out of line in a way that matches none of the faults NAVI knows.",
+         "Something changed, but the data do not say what.", "Check the sensors behind the out-of-range readings first, then inspect the systems they belong to.",
+         "Do not replace parts on this evidence: verify the readings and repeat the measurement.", "at_sea", "to be established", "check at the next opportunity",
+         {}, frequency=0.0, family="engine"),
     # Outside the engine
     Card("fouled_hull", "Fouled hull", "Weed and growth on the hull hold the vessel back: the engine is fine but has to push harder.",
          "More power is needed for the same speed, so more fuel every day.", "Speed falling at the same power, day after day. Confirm with a diver inspection.",
