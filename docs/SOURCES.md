@@ -1,0 +1,82 @@
+# Where the numbers come from
+
+**How to read it.** The research dates from December 2026. Most documents were read as **excerpts returned by search engines, without
+opening the whole document**, and several manuals are unofficial copies. Before a trial on a real engine every value must be checked
+against that engine's manual.
+
+- **Found**: the value appears in an excerpt attributed to the source shown.
+- **Estimate**: engineering reasoning, no source. To be calibrated on real measurements.
+
+## ISO correction (`physics/iso.py`)
+
+| What | Value | Status |
+|---|---|---|
+| Reference | air 25 °C, water 25 °C, 1000 mbar, 42,700 kJ/kg | Found, [MAN S60MC-C8 guide](https://engine.od.ua/ufiles/MAN-S60mc-c8.pdf) |
+| Pmax, Pcomp, Pscav, gas after the valves | coefficients per °C of air and water | Found, [Mitsui MAN B&W manual](https://www.scribd.com/document/951898228/MITSUI-MAN-B-W-Main-Engine-Operation-and-Data-VOL-1-M1-1), [6S60MC 706](https://www.scribd.com/document/369705582/MAN-B-W-6S60MC-706) |
+| Consumption | +0.71% per +10 °C of air, +0.41% per +10 °C of water, −0.05% per +10 mbar | Found, [MAN S60MC-C8 guide](https://engine.od.ua/ufiles/MAN-S60mc-c8.pdf) |
+| Gas after the turbine | 1.6 °C per °C of air, 0.1 per °C of water | Found, same guide |
+| Gas before the turbine, WinGD engines | same coefficients as gas after the valves, same as MAN | Estimate |
+
+## Diagnosis (`data/faults.py`)
+
+| What | Value | Status |
+|---|---|---|
+| 1 bar less of peak pressure | +0.20 to 0.25 g/kWh | Found, [MAN PMI](https://man-es.com/docs/default-source/document-sync/what-is-pmi-vit-pmi-autotuning-eng.pdf), [ABS](https://ww2.eagle.org/content/dam/eagle/advisories-and-debriefs/ABS_Energy_Efficiency_Advisory.pdf) |
+| Turbocharger efficiency from 67 to 64% | +2 g/kWh | Found, [S60MC6 guide](https://engine.od.ua/ufiles/MAN-S60mc6.pdf) |
+| Cooling water +10 °C | +1.0 g/kWh | Found, [MAN 5510-0074](https://www.man-es.com/docs/default-source/marine/tools/5510-0074-03.pdf) |
+| Balanced cylinders | Pmax and Pcomp within ±3 bar of the average | Found, [queseas](https://www.queseas.com/t/rules-for-the-proper-evaluation-of-m-e-performance-two-stroke-man-es/663) |
+| **How much each fault moves each value** | the whole signature table | **Estimate** |
+| **Measurement uncertainty, fault frequency, job duration** | | **Estimate** |
+
+The confidence percentage holds inside this model only. The tests of the program use a simulator built with the same signatures: they
+show that the calculation is right, not how good it is on real engines.
+
+## Settings and limits (`physics/twin.py`)
+
+| What | Value | Status |
+|---|---|---|
+| Panel range for peak pressure | ±20 bar (NAVI stops at −6 / +12) | Found, [MOP Description](https://www.scribd.com/document/749352579/MOP-Description-1008) |
+| Pmax − Pcomp | 40 bar, 50 on ME-C10.6 engines | Found, [Hitachi circular](https://hzme.hitachizosen.co.jp/sitekanri/media/2023/09/HSD-B17101-R1J.pdf) |
+| Turbocharger speed | alarm at 0.97 of the maximum | Found, [WinGD X92](https://www.wingd.com/en/documents/x92/usual-values-and-safeguard-settings/) |
+| NOx limits | Tier I 17.0, Tier II 14.4, Tier III 3.4 g/kWh below 130 rpm | Found, [DieselNet](https://dieselnet.com/standards/inter/imo.php) |
+| NOx, temperature, compression, exhaust valve timing per unit of adjustment | | **Estimate** |
+
+**Important.** On board the engine's **NOx Technical File** rules: a setting may be possible on the panel and not allowed by the
+certificate. Every change is written in the engine's record book of parameters ([NOx Technical Code](https://www.liscr.com/marketing/liscr/media/liscr/online%20library/maritime/nox-technical-code-2008,-as-amended.pdf)).
+NAVI does not know that document until someone enters its limits.
+
+## Constrained Bayesian optimisation (`physics/optimizer.py`)
+
+Method: Gaussian processes for consumption and limits, expected improvement weighted by the probability of respecting the constraints,
+trials only near points already known to be safe. Related work:
+[Vlaswinkel, Antunes, Willems](https://arxiv.org/abs/2503.20493), engine calibration with pressure limits, in simulation;
+[safe optimisation with bounded steps on the PSI accelerators](https://arxiv.org/html/2203.13968), on real machines.
+
+A research work at CNRS mentioned to the authors was not found, so it is **neither used nor cited** here. To ask for: DOI or PDF, kernel
+of the Gaussian process, acquisition function, treatment of constraints. Those are the three points to replace in `optimizer.py` and `gp.py`.
+
+## Money and rules (`physics/costs.py`)
+
+| What | Value | Status |
+|---|---|---|
+| Fuels, Rotterdam, 24 December 2026 | VLSFO 641.5, HSFO 562.5, MGO 987.5 $/t | Found, [Ship & Bunker](https://shipandbunker.com/prices) |
+| LNG, Rotterdam, 18 December 2026 | 1279 $/t | Found, [Engine](https://www.engine.online/news/recap-2026-gulf-war-nearly-triples-lng-bunker-prices-before-late-year-retreat-85af) |
+| EU CO₂ | 89.75 €/t | Found, [ICE](https://www.ice.com/products/197/EUA-Futures/data) |
+| Exchange rate | 1.0695 $ per € | Found, [ECB](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) |
+| Ships and the EU carbon market | 100% between EU ports, 50% to or from the EU | Found, [European Commission](https://climate.ec.europa.eu/areas-action/transport-decarbonisation/reducing-emissions-shipping-sector/faq-maritime-transport-eu-emissions-trading-system-ets_en) |
+| CII rating | formula and thresholds | Found, [MEPC.353(78)](https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MEPCDocuments/MEPC.353(78).pdf) |
+| IMO global levy | not adopted: cost zero | Found, [DNV](https://www.dnv.com/news/2026/imo-mepc-85-outline-for-an-adjusted-ghg-framework/) |
+
+Prices do not update by themselves: change them in Settings or in chat.
+
+## Pitch claims
+
+| Claim | What can be said |
+|---|---|
+| "Record $220B on fuel this year" | It is a Clarksons **projection** ([Ship & Bunker](https://shipandbunker.com/news/am/146068-ibia-2026-clarksons-research-sees-record-220-billion-bunker-bill-in-2026-as-ton-miles-rise)) |
+| "12,000 engines on 3,000 ships" | **Accelleron** states it itself ([page](https://accelleron.com/digital-solutions/tekomar-xpert-engine)). It is total use, not the number of paying customers |
+| How much is saved | **1 to 3%** of fuel ([IMO GreenVoyage2050](https://greenvoyage2050.imo.org/technology/engine-performance-optimization-automatic/)); 1 to 4 g/kWh from settings alone |
+| Not to be used | averages of 3 to 4% and GESCO's "$45,000": Accelleron's pages contradict each other |
+
+Closest competitor for the chat: [EngineMaster](https://github.com/enginemasterai-ux/marine-two-stroke-diagnostics). The large players (Accelleron, MAN, WinGD, Propulsion
+Analytics) have the data and the trust of shipowners; no public Bayesian optimiser for tuning engines on board was found.

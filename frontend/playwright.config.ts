@@ -8,7 +8,7 @@ const tmp = process.env.NAVI_E2E_TMP ?? mkdtempSync(path.join(tmpdir(), "navi-e2
 process.env.NAVI_E2E_TMP = tmp;
 const API = 8198;
 const APP = 3198;
-const venv = path.resolve(__dirname, "../backend/.venv-locale/bin/python");
+const venv = path.resolve(__dirname, "../backend/.venv-local/bin/python");
 const python = process.env.NAVI_PYTHON ?? (existsSync(venv) ? venv : "python");
 
 export default defineConfig({
@@ -25,8 +25,8 @@ export default defineConfig({
     {
       command: `"${python}" -m uvicorn app.main:app --host 127.0.0.1 --port ${API} --log-level warning`,
       cwd: "../backend",
-      url: `http://127.0.0.1:${API}/api/v1/stato`,
-      env: { DATABASE_URL: `sqlite:///${tmp}/navi.db`, OSSERVA_CARTELLA: "false", PROVIDER_MODE: "locale", CARTELLA_IN_ARRIVO: `${tmp}/inbox` },
+      url: `http://127.0.0.1:${API}/api/v1/status`,
+      env: { DATABASE_URL: `sqlite:///${tmp}/navi.db`, WATCH_INBOX: "false", PROVIDER_MODE: "local", INBOX_DIR: `${tmp}/inbox` },
     },
     { command: `node node_modules/next/dist/bin/next start -H 127.0.0.1 -p ${APP}`, url: `http://127.0.0.1:${APP}`, env: { BACKEND_ORIGIN: `http://127.0.0.1:${API}` } },
   ],

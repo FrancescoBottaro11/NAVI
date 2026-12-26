@@ -1,25 +1,27 @@
-# Navi: note per chi ci lavora
+# NAVI: notes for contributors
 
-Leggi prima `docs/PROGETTO.md`. Interfaccia, codice e documenti sono in italiano.
+Read `docs/ARCHITECTURE.md` first. Interface, code and documents are in International Maritime English. The only Italian left on purpose:
+the column names the importer recognises, the vessel names, and the upgrade of databases made by the Italian version.
 
-## Comandi
+## Commands
 
 ```bash
-python scripts/avvia.py --senza-browser                 # tutto acceso: API 8100, interfaccia 3100
-cd backend && python -m pytest -q -n auto               # prove, circa 15 s (requirements-dev.txt)
-cd frontend && npx tsc --noEmit && npm run build
+python scripts/start.py --no-browser                    # everything on: API 8100, interface 3100
+cd backend && python -m pytest -q -n auto               # tests, about 15 s (requirements-dev.txt)
+ruff check --config backend/pyproject.toml backend/app backend/tests scripts
+cd frontend && npx tsc --noEmit && npm run build && npm run e2e
 ```
 
-`BACKEND_ORIGIN` si fissa quando si costruisce l'interfaccia, non quando parte.
+`BACKEND_ORIGIN` is fixed when the interface is built, not when it starts.
 
-## Regole
+## Rules
 
-- Deve girare su Python 3.11: niente virgolette uguali annidate nelle f-string.
-- Il motore della chat (`backend/app/motore`) viene da Toof. Una scrittura nuova = uno strumento in `scritture.py`, il suo tipo in
-  `tipi_azione.py` con «Annulla» o «Conferma», una prova.
-- Il testo non dice mai che una cosa è fatta: gli esiti li scrive il server.
-- Navi non applica niente a un motore vero, e nelle risposte non lo lascia intendere.
-- Un numero tecnico nuovo va in `docs/FONTI.md` con la fonte, oppure segnato come stima.
-- I nomi e i dati delle navi dimostrative sono inventati. Mai dati di navi o persone reali nel repository.
-- Mai leggere o stampare `backend/.env`. Le prove non chiamano servizi a pagamento.
-- Colori: magenta per ciò che dice Navi, sabbia per «serve il tuo ok», rosso-arancio per sprechi e guasti, sempre con un'etichetta.
+- It must run on Python 3.11: no nested identical quotes in f-strings.
+- The chat engine (`backend/app/agent`) comes from Toof. A new write = a tool in `writes.py`, its type in `action_types.py` with "Undo"
+  or "Confirm", and a test.
+- The text never says that something is done: outcomes are written by the server.
+- NAVI applies nothing to a real engine, and its answers never suggest it does.
+- A new technical number goes in `docs/SOURCES.md` with its source, or marked as an estimate.
+- Names and data of the demo vessels are invented. Never data of real vessels or people in the repository.
+- Never read or print `backend/.env`. Tests never call paid services.
+- Colours: magenta for what NAVI says, sand for "needs your ok", red-orange for waste and faults, always with a label.

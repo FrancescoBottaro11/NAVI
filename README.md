@@ -1,64 +1,65 @@
-# Navi
+# NAVI
 
-Navi legge i dati dei motori delle navi, spiega in parole semplici perché un motore consuma troppo e propone le regolazioni che fanno
-risparmiare carburante. Si usa da una chat: chiedi una cosa e Navi la fa. Le cose delicate le prepara e aspetta il tuo sì.
+NAVI reads engine data from ships, explains in plain words why an engine burns too much and proposes the settings that save fuel. It is
+used from a chat: ask for something and NAVI does it. Delicate things are prepared and wait for your ok.
 
-Funziona tutto sul tuo computer, senza chiavi e senza account. Dentro ci sono già otto navi inventate per provarlo.
+Everything runs on your computer, with no keys and no account. Eight invented vessels are included to try it.
+NAVI is a decision support tool: it sends no command to any engine.
 
-## Provarlo
+## Try it
 
-Servono [Python](https://www.python.org/downloads/) da 3.11 a 3.14 e [Node.js](https://nodejs.org/) 20.9 o più recente.
+You need [Python](https://www.python.org/downloads/) 3.11 to 3.14 and [Node.js](https://nodejs.org/) 20.9 or newer.
 
-**Windows:** doppio clic su `avvia.cmd`. Se Python o Node.js mancano, si offre di installarli.
+**Windows:** double click `start.cmd`. If Python or Node.js are missing, it offers to install them.
 
-**macOS:** doppio clic su `avvia.command`.
+**macOS:** double click `start.command`.
 
 **Linux:**
 
 ```bash
-./avvia.sh
+./start.sh
 ```
 
-La prima volta installa quello che serve (qualche minuto, con internet). Poi apre da solo <http://localhost:3100>.
-Per fermarlo premi Ctrl+C o chiudi la finestra. I dati restano in `backend/data/navi.db`.
+The first time it installs what is needed (a few minutes, with internet). Then it opens <http://localhost:3100> by itself.
+Press Ctrl+C or close the window to stop it. Data stay in `backend/data/navi.db`. The old `avvia.*` launchers still work.
 
-## Cosa chiedere
+## What to ask
 
-- «Com'è messa la flotta?»
-- «Perché la Libeccio consuma troppo?» e poi «sì» per creare l'intervento
-- «Ottimizza la Scirocco», poi «sì» per applicare la regolazione
-- «E se alzo la pressione massima di 12 bar sulla Scirocco?»
-- «Mostrami i cilindri della Ostro»
-- «Posso fidarmi dei dati della Ponente?»
-- «Il VLSFO costa 700 dollari»
-- «Annulla»
+- "How is the fleet doing?"
+- "Why is Libeccio burning too much?" and then "yes" to create the job
+- "Optimize Scirocco", then "apply it" and confirm
+- "What if I raise Pmax by 12 bar on Scirocco?"
+- "Show me the cylinders of Ostro"
+- "Can I trust Ponente's data?"
+- "VLSFO is $700"
+- "Undo"
 
-Puoi anche trascinare in chat un file CSV o Excel con le misure. Nella pagina Dati c'è un file di prova da scaricare.
-Per tornare al primo giorno: Impostazioni, «Ricomincia la prova».
+You can also drop a CSV or Excel file with measurements into the chat. The Data page has a sample file to download.
+To go back to day one: Settings, "Restart the demo".
 
-## Accendere un modello vero, più avanti
+## Using a hosted model
 
-Senza chiavi risponde il cervello locale: capisce le richieste sui motori, ma non regge una conversazione libera. Con una chiave la stessa
-chat, con gli stessi strumenti e le stesse conferme, passa a OpenAI o Anthropic:
+Without keys the local brain answers: it understands requests about engines but cannot hold a free conversation. With a key the same
+chat, with the same tools and the same confirmations, uses OpenAI or Anthropic:
 
-1. copia `backend/.env.example` in `backend/.env`
-2. scrivi `PROVIDER_MODE=openai` oppure `PROVIDER_MODE=anthropic`, e la chiave
-3. riavvia Navi: i pacchetti che mancano si installano da soli
+1. copy `backend/.env.example` to `backend/.env`
+2. write `PROVIDER_MODE=openai` or `PROVIDER_MODE=anthropic`, and the key
+3. restart NAVI: missing packages are installed by themselves
 
-Da quel momento le domande e i dati che servono alla risposta escono dal computer verso il fornitore scelto, e si pagano. Il collegamento è
-provato solo con risposte finte: la prima prova con una chiave vera è da fare.
+From then on your questions and the data needed to answer leave the computer for the chosen provider, and are billed. The connection has
+only been tested with fake answers: the first try with a real key is still to be done.
 
-## Prima di usarlo su una nave vera
+## Before using it on a real ship
 
-- Navi non comanda nessun motore. Prepara la regolazione, a bordo decide il direttore di macchina.
-- Le curve dei motori dimostrativi sono inventate. Per una nave vera si carica la sua prova al banco.
-- Quanto pesa ogni guasto sui valori è in buona parte una stima tecnica: va tarata su misure vere e sui manuali del costruttore.
-  Che cosa è documentato e che cosa è stimato sta in [docs/FONTI.md](docs/FONTI.md).
-- Chi apre il programma vede tutto: non c'è accesso con password, e risponde solo a questo computer.
+- NAVI commands no engine. It prepares the setting; on board the Chief Engineer decides.
+- The curves of the demo engines are invented. For a real vessel, load its own shop test.
+- How much each fault moves the values is largely an engineering estimate: it must be calibrated on real measurements and the maker's
+  manuals. What is documented and what is estimated is in [docs/SOURCES.md](docs/SOURCES.md).
+- Whoever opens the program sees everything: there is no password, and it answers only to this computer.
 
-## Documenti
+## Documents
 
-- [docs/CAPIRE_LE_NAVI.md](docs/CAPIRE_LE_NAVI.md): come funziona un motore navale, per chi parte da zero
-- [docs/FORMATO_DATI.md](docs/FORMATO_DATI.md): i file che Navi sa leggere
-- [docs/PROGETTO.md](docs/PROGETTO.md): com'è fatto e che cosa viene da Toof
-- [docs/FONTI.md](docs/FONTI.md): da dove vengono numeri e regole
+- [docs/MARINE_ENGINES_101.md](docs/MARINE_ENGINES_101.md): how a marine engine works, from zero
+- [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md): the files NAVI can read
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it is built and what comes from Toof
+- [docs/SOURCES.md](docs/SOURCES.md): where numbers and rules come from

@@ -1,0 +1,30 @@
+"use client";
+
+import { useState } from "react";
+import { Loading, Section, ErrorBox, Modal, PageHeader } from "@/components/Primitives";
+import { Icon } from "@/components/Icons";
+import { api, notify, useData } from "@/lib/api";
+import { day, num } from "@/lib/format";
+import type { AppStatus } from "@/lib/types";
+
+type Item = { key: string; name: string; unit: string; value: number; min: number; max: number };
+export default function SettingsPage() {
+  const { data, error, reload } = useData<{ items: Item[]; price_date: string; name: string }>("settings"), { data: memories } = useData<{ id: string; text: string }[]>("memories"), { data: status } = useData<AppStatus>("status"), [reset, setReset] = useState(false), [message, setMessage] = useState("");
+  if (error && !data) return <ErrorBox error={error} retry={reload} />;
+  if (!data) return <Loading />;
+  return (
+    <div className="max-w-[46rem]">
+      <PageHeader title="Settings" />
+      <Section title="Your name"><Value label="Name" initial={data.name} save={(v) => api("user", { method: "PUT", body: { name: v } })} /></Section>
+      <Section title="Prices" note={`They turn grams into money. Prices as of ${day(data.price_date, true)}: update them when they change, here or in chat.`}><div className="sheet px-4">{data.items.map((v) => <div key={v.key} className="flex flex-wrap items-center justify-between gap-3 border-b border-rule py-2.5 last:border-0"><span>{v.name} <span className="text-muted">{v.unit}</span></span><Value label={v.name} numeric initial={num(v.value, v.value < 10 ? 4 : v.value % 1 ? 2 : 0).replace(/,/g, "")} save={(t) => api("settings", { method: "PATCH", body: { key: v.key, value: Number(t.replace(/,/g, "")) } })} /></div>)}</div></Section>
+      <Section title="Who answers in chat"><div className="sheet p-4">{status?.mode === "local" ? <><p className="font-semibold">The local brain</p><p className="mt-1 text-muted">It works with no keys and no internet, and the data stay on this computer. It understands requests about engines but cannot hold a free conversation. To use a real model, put the key in the <code className="text-ink">backend/.env</code> file, as the README explains.</p></> : <><p className="font-semibold">{status?.model || "No model"}</p><p className="mt-1 text-muted">{status?.ready ? "Chat messages and the data needed to answer are sent to this provider." : "The key is missing: check the backend/.env file."}</p></>}</div></Section>
+      <Section title="What it remembers about you" note="In chat you can say “remember that…”.">{memories?.length ? <ul className="sheet px-4">{memories.map((r) => <li key={r.id} className="flex items-center justify-between gap-3 border-b border-rule py-2 last:border-0"><span>{r.text}</span><button className="btn btn-quiet !px-2" aria-label={`Forget: ${r.text}`} onClick={async () => { await api(`memories/${r.id}`, { method: "DELETE" }); notify(); }}><Icon name="trash" size={18} /></button></li>)}</ul> : <p className="text-muted">Nothing yet.</p>}</Section>
+      <Section title="Demo vessels" note="Puts the eight invented vessels back as on day one. Your vessels are not touched."><button className="btn btn-outline" onClick={() => setReset(true)}>Restart the demo</button>{message && <p role="status" className="mt-2">{message}</p>}</Section>
+      {reset && <Modal title="Restart the demo?" close={() => setReset(false)}><p>Changes made to the demo vessels are lost: interventions, settings, measurements and savings.</p><div className="mt-5 flex gap-2"><button className="btn btn-solid" onClick={async () => { setReset(false); setMessage("One moment…"); try { await api("demo/reset", { method: "POST" }); setMessage("Done: the demo vessels are as new."); notify(); } catch (e) { setMessage((e as Error).message); } }}>Restart</button><button className="btn btn-outline" onClick={() => setReset(false)}>Leave it</button></div></Modal>}
+    </div>
+  );
+}
+function Value({ label, initial, save, numeric = false }: { label: string; initial: string; save: (v: string) => Promise<unknown>; numeric?: boolean }) {
+  const [v, setV] = useState<string | null>(null), [failure, setFailure] = useState(""), [ok, setOk] = useState(false), changed = v !== null && v !== initial;
+  return <form className="flex flex-wrap items-center gap-2" onSubmit={async (e) => { e.preventDefault(); if (!changed) return; setFailure(""); try { await save(v!); notify(); setOk(true); setTimeout(() => { setOk(false); setV(null); }, 1200); } catch (x) { setFailure((x as Error).message); } }}><input className={`field ${numeric ? "!w-28 text-right tabular-nums" : "!w-64"}`} aria-label={label} inputMode={numeric ? "decimal" : undefined} value={v ?? initial} onChange={(e) => setV(e.target.value)} />{(changed || ok) && <button className="btn btn-solid">{ok ? "Saved" : "Save"}</button>}{failure && <span role="alert" className="w-full text-red-text">{failure}</span>}</form>;
+}

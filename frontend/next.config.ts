@@ -15,6 +15,11 @@ const csp = [
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  // Addresses of the Italian version keep working
+  async redirects() {
+    const moved = [["/flotta", "/fleet"], ["/diagnosi", "/problems"], ["/ottimizza", "/optimize"], ["/interventi", "/interventions"], ["/dati", "/data"], ["/rapporti", "/reports"], ["/rapporti/:id", "/reports/:id"], ["/capire", "/learn"], ["/impostazioni", "/settings"], ["/navi/:id", "/vessels/:id"]];
+    return moved.map(([source, destination]) => ({ source, destination, permanent: true }));
+  },
   async headers() {
     if (process.env.NODE_ENV !== "production") return [];
     return [{ source: "/:path*", headers: [{ key: "Content-Security-Policy", value: csp }, { key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "same-origin" }] }];
