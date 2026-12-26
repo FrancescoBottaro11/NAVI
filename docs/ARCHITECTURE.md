@@ -91,7 +91,34 @@ Each one shows a capability:
 | Ostro | older engine, worn piston rings on two cylinders |
 | Ponente | a faulty sensor: here NAVI says not to trust the data |
 
-## 7. Look: the nautical chart
+## 7. What is uncertain, and how it shows
+
+- **Diagnosis** (`physics/diagnostics.py`): sensor noise and the uncertainty of each fault signature are part of the fit, "unknown
+  anomaly" is a hypothesis of its own, and a poor fit caps the confidence. Costs are ranges.
+- **Optimisation** (`physics/optimizer.py`, `services/optimization.py`): an ensemble Gaussian process per quantity. On a real vessel the
+  model learns only from measured values; with too few trials it proposes a safe trial step, not a setting (`trial_campaign`), and it
+  refuses loads far from the data. NOx that was not measured stays a fixed limit from the Technical File plus a labelled estimate.
+- **Verification** (`services/analysis.py`): a saving is provisional after one comparable measurement and confirmed or not confirmed
+  with more, with its 95% range. Noon reports give the hull trend and the CO₂ rating.
+
+The synthetic benchmarks in `backend/tests/benchmarks` use an engine model that differs from NAVI's. They are not validation on real
+engines.
+
+## 8. Hosted models
+
+`agent/llm_openai.py` speaks the Responses API, or Chat Completions for compatible servers; `agent/llm_anthropic.py` the Messages API.
+The model that actually answered is recorded in the turn. After a hosted model's answer the loop checks for numbers no tool returned,
+claims of actions that did not happen and avoidable or repeated questions (`agent/response.py`). The checks are heuristics, not proof.
+`POST /chats/{id}/messages/stream` reports each tool step as server-sent events; nothing is saved before the final event, and the
+same idempotency key never writes twice.
+
+## 9. Running it
+
+`scripts/start.py` for this computer, `Dockerfile` for one container. The interface calls the API through its own route
+(`app/api/v1/[...path]`), so the API address is chosen at run time. `NAVI_DEMO_READONLY=true` refuses every change, from the pages
+and from the chat. There is no password in any mode.
+
+## 10. Look: the nautical chart
 
 Colours and marks come from real nautical charts: sand-coloured land, light blue water, black ink, and **magenta**, the colour of
 annotations on charts. Rule: **what NAVI writes or suggests is magenta**. The dark theme is the night palette of electronic charts.

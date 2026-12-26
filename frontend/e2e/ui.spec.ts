@@ -10,6 +10,10 @@ const ROUTES = ["/", "/fleet", "/problems", "/optimize", "/interventions", "/dat
 test("every page: one h1, named buttons, hidden decorations, no floating button", async ({ page }) => {
   test.setTimeout(90_000);
   await quiet(page);
+  const errors: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") errors.push(`${page.url()} ${m.text()}`); });
+  page.on("pageerror", (e) => errors.push(`${page.url()} ${e.message}`));
+  page.on("response", (r) => { if (r.status() >= 500) errors.push(`${r.status()} ${r.url()}`); });
   for (const theme of ["day", "night"]) {
     for (const route of ROUTES) {
       await page.goto(route);
@@ -25,6 +29,7 @@ test("every page: one h1, named buttons, hidden decorations, no floating button"
       expect(found, `${route} ${theme}`).toEqual({ unnamed: 0, svgs: 0, floating: 0, wide: 0 });
     }
   }
+  expect(errors).toEqual([]);
 });
 
 test("engine charts: no overlapping labels, uncertainty, keyboard", async ({ page }) => {

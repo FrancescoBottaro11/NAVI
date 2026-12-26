@@ -6,6 +6,52 @@
 
 ---
 
+## 0. Implementation Status (2026-12-26)
+
+Phases 0–6 are implemented on `main`. Phase 7 is **blocked** on external inputs and nothing below stands in for it.
+
+| Phase | Commits | State |
+|---|---|---|
+| 0 Fixes, runtime proxy, CI | `4bfbbfc` | Done |
+| 1 English migration and database upgrade | `65d7221`, `c2187b8` | Done |
+| 2 Diagnosis and uncertainty | `359a0f8`, `fbc6789`, `2e15cdb` | Done |
+| 3 Safe optimisation | `79fd0a8` | Done |
+| 4 Real-vessel loop | `b1a7e34` | Done |
+| 5 Hosted models, streaming, guards, evals | `9d9c68a` | Done with fake providers only (see 7.2) |
+| 6 Interface, accessibility, demo, Docker | `dd3ecad`, `4aec21a` | Done |
+| 7 External validation | — | **Blocked** |
+
+**Blocked**
+
+- 7.1: needs shop-test, performance and maintenance logs of at least three real two-stroke vessels and the makers' manuals.
+- 7.2: needs real OpenAI and Anthropic keys with billing. `test_live_llm_smoke.py` is written and skipped; no real model has been called.
+- 7.3: needs a partner shipowner, a pilot vessel, its Engine Technical File and a Chief Engineer.
+
+**Checks run**
+
+- `ruff check`: clean. `pytest -q -n auto`: 231 passed, 4 skipped (the live model prompts), on Python 3.11 and 3.13.
+- `tsc --noEmit` and `npm run build`: clean. Playwright at 1440×900 and 390×844: 28 passed.
+- GitHub Actions on `4aec21a`: backend 3.11 and 3.13, frontend and end-to-end jobs passed. Earlier runs had failed because
+  `requirements-dev.txt` still named a file renamed by the migration; `4aec21a` fixes it.
+- A database made by the Italian version upgraded with a backup and no lost rows.
+- `start.py` with ports 8100 and 3100 taken used the next free ones and did not rebuild on the second start.
+- The Docker image built and answered on port 3100. In the build sandbox this needed a temporary copy of the Dockerfile that adds the
+  sandbox's proxy certificate; the committed file has not been built on an open network, and `docker compose up` itself was not run.
+- Screenshots reviewed at desktop, tablet and mobile widths, day and night (tablet: day only).
+
+**Not checked**: Windows and macOS launchers, Python 3.14, a screen reader or a full accessibility audit tool (the checks are DOM rules,
+keyboard tests and contrast of the colour tokens).
+
+**Decisions taken during implementation**
+
+- The optimiser's safety margins and the diagnostic thresholds were tuned on the synthetic benchmarks. Their results are therefore
+  not independent evidence, even on synthetic engines. The benchmark engine was also corrected where its physics was incomplete; see
+  [SOURCES.md](SOURCES.md).
+- The button keeps the product spelling "Ask NAVI".
+- `NAVI_DEMO_READONLY` refuses changes both in the API and in the chat tools.
+- A demo reset now restores the demo fleet even when real vessels exist, and a shop test reporting consumption in kg/h is accepted.
+  Both were defects found while implementing 6.4.
+
 ## 1. Executive Summary & Chosen Product Direction
 
 ### Chosen Direction
