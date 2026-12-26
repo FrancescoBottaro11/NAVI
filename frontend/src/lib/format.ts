@@ -19,7 +19,7 @@ export function ago(s: string | null) {
   const d = Math.floor((Date.now() - new Date(s).getTime()) / 864e5);
   return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
 }
-const TYPES: Record<string, string> = { container_ship: "Container ship", bulk_carrier: "Bulk carrier", oil_tanker: "Oil tanker", chemical_tanker: "Chemical tanker", gas_carrier: "Gas carrier", other: "Vessel" };
+const TYPES: Record<string, string> = { container_ship: "Container ship", bulk_carrier: "Bulk carrier", oil_tanker: "Oil tanker", chemical_tanker: "Chemical tanker", gas_carrier: "Gas carrier", lng_carrier: "LNG carrier", other: "Vessel" };
 export const vesselType = (t: string) => TYPES[t] ?? capitalize(t.replace(/_/g, " "));
 const PLACES: Record<string, string> = { at_sea: "At sea", in_port: "In port", dry_dock: "Dry dock" };
 export const place = (p: string) => PLACES[p] ?? p;

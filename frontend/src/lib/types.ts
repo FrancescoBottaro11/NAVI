@@ -5,7 +5,7 @@ export type Vessel = {
   id: string; name: string; type: string; year: number | null; dwt: number | null; route_name: string; route?: [number, number][]; progress?: number; speed_knots: number | null; fuel: string; fuel_name: string;
   chief_engineer: string; is_demo: boolean; engine: string; power_kw: number; health: Health; load: number | null; sfoc: number | null; sfoc_expected: number | null; excess_g: number | null; reliable: boolean;
   waste: Waste; waste_engine: Waste; waste_hull: Waste; fuel_t_day: number; cost_per_tonne: number; last_measurement: string | null;
-  problems: { id: string; name: string; severity: string; g_kwh: number }[]; cii: Cii | null;
+  problems: { id: string; name: string; severity: string; g_kwh: number }[]; cii: Cii | null; cii_note?: string | null;
 };
 export type Totals = { vessels: number; waste: Waste; fuel_t_day: number; problems: number; saving_usd_day: number; saving_usd_so_far: number };
 export type Evidence = { key: string; name: string; delta: number; unit: string; weight: number };
@@ -20,7 +20,7 @@ export type Cylinder = { n: number } & Record<string, number | string | null>;
 export type SavingItem = { id: string; vessel_id: string; vessel: string; description: string; source: string; g_kwh: number; t_day: number; usd_day: number; since: string; t_so_far: number; usd_so_far: number; simulated: boolean };
 export type Savings = { items: SavingItem[]; usd_day: number; usd_so_far: number; t_so_far: number };
 export type VesselDetail = Vessel & {
-  notes: string; eu_share: number; sea_days_per_year: number;
+  notes: string; aux_fuel_pct: number; lng_cycle: string; eu_share: number; sea_days_per_year: number;
   engine_card: { maker: string; model: string; cylinders: number; bore_mm: number | null; stroke_mm: number | null; mcr_kw: number; mcr_rpm: number; control: string; tc_model: string; tc_count: number; firing_order: number[]; limits: Record<string, number> };
   levers: Lever[]; measurement: Measurement | null; quantities: Quantity[]; cylinders: Cylinder[]; rpm: number | null; explained_g: number; diagnoses: Diagnosis[]; closed_diagnoses: Diagnosis[]; savings: Savings; slip_pct: number | null;
 };

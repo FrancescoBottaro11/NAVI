@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app import clock, models
 from app.errors import http_error, http_message
+from app.physics import iso
 from app.physics.curves import ShopCurve
 from app.services import analysis
 
@@ -276,6 +277,9 @@ def complete(engine: models.Engine, x: dict) -> tuple[dict, float]:
     consumption = v.pop("consumption", None)
     if v.get("sfoc") is None and consumption:
         v["sfoc"] = round(consumption / v["power_kw"] * 1000, 2)
+    v, derived = iso.derive_dt_cooler(v)
+    if derived:
+        x.setdefault("warnings", []).append(derived)
     expected = ShopCurve(engine.shop_test).at("pscav", load)
     if v.get("pscav") and expected and abs(v["pscav"] + 1.013 - expected) + 0.35 < abs(v["pscav"] - expected):
         v["pscav"] = round(v["pscav"] + 1.013, 3)
@@ -350,7 +354,7 @@ def import_file(db: Session, f: models.ImportedFile, vessel: models.Vessel) -> d
 
 
 TEMPLATE_CSV = ",".join(
-    ["Vessel", "Date", "Load (%)", "Power (kW)", "RPM", "Fuel consumption (kg/h)", "LCV (kJ/kg)", "Intake air temp (°C)", "Cooling water inlet (°C)", "Ambient pressure (mbar)",
+    ["Vessel", "Date", "Load (%)", "Power (kW)", "RPM", "Fuel consumption (kg/h)", "LCV (kJ/kg)", "Intake air temp (°C)", "Cooling water inlet (°C)", "Scavenge air temp (°C)", "Ambient pressure (mbar)",
      "Pscav (bar abs)", "Temp before turbine (°C)", "Temp after turbine (°C)", "TC speed (rpm)", "dp cooler (mmH2O)", "dp filter (mmH2O)", "Back pressure (mmH2O)"]
     + [f"{k} cyl {n}{u}" for k, u in (("Pmax", " (bar)"), ("Pcomp", " (bar)"), ("Exhaust temp", " (°C)")) for n in range(1, 7)]
 ) + "\n"
@@ -397,9 +401,14 @@ def to_csv(vessel: models.Vessel, measurements: list[dict]) -> str:
     columns = [("Load (%)", lambda x: x["load"] * 100, 1), ("Power (kW)", lambda x: x["values"].get("power_kw"), 0), ("RPM", lambda x: x["values"].get("rpm"), 1),
                ("Fuel consumption (kg/h)", lambda x: x["values"].get("fuel_kg_h"), 1)]
     columns += [(t, lambda x, k=k: x["values"].get(k), d) for t, k, d in [
-        ("LCV (kJ/kg)", "lcv", 0), ("Intake air temp (°C)", "t_air", 1), ("Cooling water inlet (°C)", "t_water", 1), ("Ambient pressure (mbar)", "p_ambient", 0),
+        ("LCV (kJ/kg)", "lcv", 0), ("Intake air temp (°C)", "t_air", 1), ("Cooling water inlet (°C)", "t_water", 1), ("Scavenge air temp (°C)", "t_scav", 1), ("Ambient pressure (mbar)", "p_ambient", 0),
         ("Pscav (bar abs)", "pscav", 3), ("Temp before turbine (°C)", "t_before_tc", 0), ("Temp after turbine (°C)", "t_after_tc", 0), ("TC speed (rpm)", "tc_speed", 0),
         ("dp cooler (mmH2O)", "dp_cooler", 0), ("dp filter (mmH2O)", "dp_filter", 0), ("Back pressure (mmH2O)", "backpressure", 0)]]
+    def scav(x):  # what a performance sheet reports: the temperature, not the difference from the water
+        v = x["values"]
+        return v.get("t_scav") if v.get("t_scav") is not None else v["t_water"] + v["dt_cooler"] if v.get("t_water") is not None and v.get("dt_cooler") is not None else None
+
+    columns = [(t, (lambda x, f=f: f(x)) if t != "Scavenge air temp (°C)" else scav, d) for t, f, d in columns]
     n = max([len(x["cylinders"]) for x in measurements] + [0])
     for k, name, u in (("pmax", "Pmax", "bar"), ("pcomp", "Pcomp", "bar"), ("t_exh", "Exhaust temp", "°C")):
         columns += [(f"{name} cyl {j + 1} ({u})", lambda x, j=j, k=k: x["cylinders"][j].get(k) if j < len(x["cylinders"]) else None, 1) for j in range(n)]

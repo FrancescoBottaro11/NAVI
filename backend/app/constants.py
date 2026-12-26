@@ -16,12 +16,13 @@ PRIORITIES = ("high", "medium", "low")
 LOCATIONS = ("at_sea", "in_port", "dry_dock")
 CONTROL_TYPES = ("electronic", "camshaft")
 FUELS = ("VLSFO", "HSFO", "MGO", "LNG")
-VESSEL_TYPES = ("container_ship", "bulk_carrier", "oil_tanker", "chemical_tanker", "gas_carrier", "other")
+VESSEL_TYPES = ("container_ship", "bulk_carrier", "oil_tanker", "chemical_tanker", "gas_carrier", "lng_carrier", "other")
 
 # How the values are written for people
 LOCATION_TEXT = {"at_sea": "at sea", "in_port": "in port", "dry_dock": "in dry dock"}
 STATE_TEXT = {"todo": "to do", "in_progress": "in progress", "done": "done", "open": "open", "resolved": "resolved", "dismissed": "dismissed"}
 VESSEL_TYPE_TEXT = {
+    "lng_carrier": "LNG carrier",
     "container_ship": "container ship", "bulk_carrier": "bulk carrier", "oil_tanker": "oil tanker",
     "chemical_tanker": "chemical tanker", "gas_carrier": "gas carrier", "other": "other",
 }

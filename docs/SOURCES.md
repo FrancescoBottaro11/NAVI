@@ -17,6 +17,16 @@ against that engine's manual.
 | Gas after the turbine | 1.6 °C per °C of air, 0.1 per °C of water | Found, same guide |
 | Gas before the turbine, WinGD engines | same coefficients as gas after the valves, same as MAN | Estimate |
 
+Two consumption corrections are used, chosen per engine (`iso_pmax_mode`; default: adjusted for electronic engines, unadjusted for camshaft engines).
+
+| What | Value | Status |
+|---|---|---|
+| Unadjusted Pmax | +0.71% per +10 °C air, +0.41% per +10 °C cooling water, −0.05% per +10 mbar | Found, MAN project guide |
+| Adjusted Pmax | +0.20% per +10 °C air, +0.60% per +10 °C cooling water, −0.05% per +10 mbar | Found, MAN project guide |
+| Pressures (Pscav, Pcomp, Pmax) and barometric pressure | scaled by 1000 / ambient mbar | Estimate: first-order, more ambient pressure means proportionally more trapped air |
+| Installed back pressure above 300 mmH₂O (scrubber, SCR) | +0.5 g/kWh per +300 mmH₂O, only for a declared structural value | Found, MAN project guide; live fouling is never removed |
+| Air cooler ΔT | scavenge air temperature − cooling water inlet, accepted from 0 to 45 °C | Definition; the 45 °C limit is an estimate |
+
 ## Diagnosis (`data/faults.py`)
 
 | What | Value | Status |
@@ -65,6 +75,13 @@ of the Gaussian process, acquisition function, treatment of constraints. Those a
 | Exchange rate | 1.0695 $ per € | Found, [ECB](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) |
 | Ships and the EU carbon market | 100% between EU ports, 50% to or from the EU | Found, [European Commission](https://climate.ec.europa.eu/areas-action/transport-decarbonisation/reducing-emissions-shipping-sector/faq-maritime-transport-eu-emissions-trading-system-ets_en) |
 | CII rating | formula and thresholds | Found, [MEPC.353(78)](https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MEPCDocuments/MEPC.353(78).pdf) |
+| CII lines and boundaries, all vessel types including LNG carriers | per type, capacity cap 279,000 DWT for bulk carriers, 65,000 DWT floor for small LNG carriers | Found, MEPC.353(78) and MEPC.354(78) |
+| CII reduction factors 2023 to 2030 | 5 to 21.5% | Found, MEPC.400(83) |
+| Auxiliary engines and boilers | 8% of main engine fuel when noon reports give no total | **Estimate**, editable per vessel |
+| FuelEU Maritime well-to-wake intensities | HSFO 91.70, VLSFO 92.99, MGO 92.70, LNG diesel cycle 76.40, LNG Otto cycle 82.40 gCO₂e/MJ (four-stroke Otto uses the two-stroke value: simplification) | From FuelEU Regulation (EU) 2023/1805 Annex II, to be re-checked on the official text |
+| FuelEU limit | 91.16 gCO₂e/MJ less 2% from 2025, 6% from 2030 | Found, Regulation (EU) 2023/1805 |
+| FuelEU surplus price | 100 €/tCO₂e | **Estimate** of pooled surplus, editable in Settings |
+| LNG methane slip | diesel cycle 0.2%, two-stroke Otto 1.7%, four-stroke Otto 3.1% of fuel mass; GWP100 CH₄ 28, N₂O 265 (AR5) | Found, EU MRV default factors |
 | IMO global levy | not adopted: cost zero | Found, [DNV](https://www.dnv.com/news/2026/imo-mepc-85-outline-for-an-adjusted-ghg-framework/) |
 
 Prices do not update by themselves: change them in Settings or in chat.

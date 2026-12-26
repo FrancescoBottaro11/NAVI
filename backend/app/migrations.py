@@ -18,7 +18,9 @@ from sqlalchemy.schema import CreateIndex, CreateTable
 
 logger = logging.getLogger(__name__)
 
-VERSION = 2
+VERSION = 3
+# Columns added after version 2: (table, column, SQL type). All nullable, so older rows need nothing.
+ADDED = [("noon_reports", "total_fuel_t", "FLOAT")]
 
 
 class MigrationError(RuntimeError):
@@ -552,6 +554,27 @@ def migrate(path: str | Path) -> Path | None:
     finally:
         conn.close()
     return backup
+
+
+def upgrade(path: str | Path) -> None:
+    """Version 2 → 3 on an English database: add the new columns in place."""
+    if not Path(path).is_file():
+        return
+    conn = sqlite3.connect(path, isolation_level=None)
+    try:
+        t = _tables(conn)
+        if "schema_version" not in t:
+            return
+        missing = [(table, col, kind) for table, col, kind in ADDED if table in t and col not in [r[1] for r in conn.execute(f'PRAGMA table_info("{table}")')]]
+        if not missing:
+            return
+        conn.execute("BEGIN IMMEDIATE")
+        for table, col, kind in missing:
+            conn.execute(f'ALTER TABLE "{table}" ADD COLUMN "{col}" {kind}')
+        conn.execute("INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (?, ?)", (VERSION, datetime.now(timezone.utc).isoformat()))
+        conn.execute("COMMIT")
+    finally:
+        conn.close()
 
 
 def stamp(engine) -> None:

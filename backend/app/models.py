@@ -18,7 +18,7 @@ def _vessel_fk(**kw):
 
 
 class SchemaVersion(Base):
-    """1 = legacy Italian schema, 2 = English schema."""
+    """1 = legacy Italian schema, 2 = English schema, 3 = total vessel fuel in noon reports."""
 
     __tablename__ = "schema_version"
 
@@ -116,7 +116,8 @@ class NoonReport(Base):
     miles: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     speed: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     load: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    consumption_t: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    consumption_t: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)  # main engine
+    total_fuel_t: Mapped[float | None] = mapped_column(Float, nullable=True)  # whole vessel, when the noon report gives it
     excess_t: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)  # tonnes above the new engine
     wind_beaufort: Mapped[int | None] = mapped_column(Integer, nullable=True)
     slip_pct: Mapped[float | None] = mapped_column(Float, nullable=True)  # hull speed loss, %

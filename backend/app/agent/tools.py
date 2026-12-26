@@ -281,7 +281,7 @@ def _savings(c, a):
            "fuel_t_day": s["fuel_t_day"], "savings": views.savings(c.db, vessel.id, p)}
     g = a.get("g_kwh") or ((s["sfoc"] or 0) * a["percent"] / 100 if a.get("percent") else None)
     if g:
-        out["scenario"] = {"g_kwh": round(g, 2), **{k: round(v, 2 if k == "t_day" else 0) for k, v in costs.waste_cost(g, vessel.engine.mcr_kw * (s["load"] or 0.7), vessel.fuel, vessel.eu_share, vessel.sea_days_per_year, p).items()}}
+        out["scenario"] = {"g_kwh": round(g, 2), **{k: round(v, 2 if k == "t_day" else 0) for k, v in costs.waste_cost(g, vessel.engine.mcr_kw * (s["load"] or 0.7), vessel.fuel, vessel.eu_share, vessel.sea_days_per_year, p, costs.lng_cycle_of(vessel.engine)).items()}}
     c.show("savings", out["savings"], {"show": a.get("show") and out["savings"]["items"]})
     c.source(f"Account of {vessel.name}", f"/vessels/{vessel.id}")
     return out

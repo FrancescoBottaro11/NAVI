@@ -10,6 +10,7 @@ from app import clock, models
 from app.constants import DIAGNOSIS_STATES, FUELS, INTERVENTION_STATES, LOCATIONS, PRIORITIES, VESSEL_TYPES
 from app.data.faults import CARDS
 from app.errors import http_error
+from app.physics import costs
 from app.services import analysis, optimization, views
 
 # ------------------------------------------------------------------------------------------------------ snapshot and restore
@@ -152,6 +153,7 @@ def mark_diagnosis(db: Session, d: models.Diagnosis, status: str, note: str = ""
 
 PRICE_SETTINGS = {
     "price_vlsfo": ("VLSFO price", "$/t", 50, 5000), "price_hsfo": ("HSFO price", "$/t", 50, 5000), "price_mgo": ("MGO price", "$/t", 50, 5000), "price_lng": ("LNG price", "$/t", 50, 8000),
+    "fueleu_surplus_eur_tco2e": ("FuelEU surplus price (estimate)", "€/t CO₂e", 0, 1000),
     "eu_co2_eur": ("European CO₂", "€/t", 0, 1000), "eur_usd_rate": ("Euro-dollar rate", "$ per €", 0.5, 2.5),
 }
 
@@ -221,10 +223,15 @@ NO_SHOP_TEST = "Shop test not entered: I am using a typical curve. For reliable 
 NO_SHOP_TEST_RE = r"\s*(Shop test not entered:.*?the real one\.|Prova al banco non inserita:.*?quella vera\.)"
 
 VESSEL_FIELDS = {"name": str, "type": str, "fuel": str, "sea_days_per_year": int, "eu_share": float, "chief_engineer": str, "notes": str, "speed_knots": float, "dwt": int, "year": int}
+# Kept with the engine data
+ENGINE_FIELDS = {"aux_fuel_pct": float, "lng_cycle": str}
 
 
 def update_vessel(db: Session, vessel: models.Vessel, changes: dict) -> None:
     for k, v in changes.items():
+        if k in ENGINE_FIELDS and v is not None:
+            _set_engine_field(vessel, k, v)
+            continue
         if k not in VESSEL_FIELDS or v is None:
             continue
         try:
@@ -243,6 +250,16 @@ def update_vessel(db: Session, vessel: models.Vessel, changes: dict) -> None:
             raise http_error(409, "duplicate", f"There is already a vessel called {v}.")
         setattr(vessel, k, v)
     db.flush()
+
+
+def _set_engine_field(vessel: models.Vessel, key: str, value) -> None:
+    try:
+        value = ENGINE_FIELDS[key](value)
+    except (TypeError, ValueError):
+        raise http_error(422, "invalid", f"The value for “{key.replace('_', ' ')}” is not valid.") from None
+    if key == "aux_fuel_pct" and not 0 <= value <= 40 or key == "lng_cycle" and value not in costs.METHANE_SLIP:
+        raise http_error(422, "invalid", "The value is outside the possible limits.")
+    vessel.engine.limits = {**vessel.engine.limits, key: value}
 
 
 def delete_vessel(db: Session, vessel: models.Vessel) -> None:

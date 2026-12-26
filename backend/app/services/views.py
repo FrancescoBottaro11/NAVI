@@ -33,12 +33,38 @@ def active_diagnoses(db: Session, vessel_id: str | None = None) -> list[models.D
     return (q.filter_by(vessel_id=vessel_id) if vessel_id else q).order_by(models.Diagnosis.cost_g_kwh.desc()).all()
 
 
+def _cycle(vessel: models.Vessel) -> str:
+    return costs.lng_cycle_of(vessel.engine)
+
+
+def cost_per_tonne(vessel: models.Vessel, p: dict) -> float:
+    return costs.cost_per_tonne(vessel.fuel, vessel.eu_share, p, lng_cycle=_cycle(vessel))
+
+
+def aux_fuel_pct(vessel: models.Vessel) -> float:
+    v = vessel.engine.limits.get("aux_fuel_pct")
+    return costs.AUX_FUEL_PCT if v is None else float(v)
+
+
+def _rating(vessel: models.Vessel, rows: list) -> tuple[dict | None, str | None]:
+    """The estimated CII and the note that says what it rests on."""
+    if vessel.type not in costs.CII_TYPES:
+        return None, f"CII reference line not defined for vessel type '{vessel.type.replace('_', ' ')}'."
+    if not vessel.dwt or len(rows) <= 30:
+        return None, "A CII estimate needs the deadweight and more than 30 noon reports this year."
+    aux, assumed = aux_fuel_pct(vessel), [r for r in rows if r.total_fuel_t is None]
+    fuel_t = sum(r.total_fuel_t if r.total_fuel_t is not None else r.consumption_t * (1 + aux / 100) for r in rows)
+    rating = costs.cii(vessel.type, vessel.dwt, vessel.fuel, fuel_t, sum(r.miles for r in rows), clock.today().year)
+    note = f"Includes {aux:g}% assumed auxiliary and boiler fuel; edit it in the vessel data or give total vessel fuel in the noon reports." if assumed else "Based on the total vessel fuel in the noon reports."
+    return rating, note
+
+
 def _waste(vessel: models.Vessel, g: float, power: float, p: dict) -> dict:
-    return costs.waste_cost(g, power, vessel.fuel, vessel.eu_share, vessel.sea_days_per_year, p)
+    return costs.waste_cost(g, power, vessel.fuel, vessel.eu_share, vessel.sea_days_per_year, p, _cycle(vessel))
 
 
 def _waste_t(vessel: models.Vessel, t_day: float, p: dict) -> dict:
-    usd = t_day * costs.cost_per_tonne(vessel.fuel, vessel.eu_share, p)
+    usd = t_day * cost_per_tonne(vessel, p)
     days = vessel.sea_days_per_year
     return {"t_day": t_day, "usd_day": usd, "usd_year": usd * days, "t_year": t_day * days, "co2_t_year": t_day * days * costs.CO2[vessel.fuel]}
 
@@ -94,15 +120,15 @@ def summary(db: Session, vessel: models.Vessel, p: dict | None = None) -> dict:
     new_year = clock.today().replace(month=1, day=1)
     N = models.NoonReport
     rows = db.query(N).filter(N.vessel_id == vessel.id, N.day >= max(new_year, clock.today() - timedelta(days=365))).all()
-    rating = costs.cii(vessel.type, vessel.dwt or 0, vessel.fuel, sum(r.consumption_t for r in rows) * 1.08, sum(r.miles for r in rows), clock.today().year) if len(rows) > 30 else None
+    rating, cii_note = _rating(vessel, rows)
     return {
         "id": vessel.id, "name": vessel.name, "type": vessel.type, "year": vessel.year, "dwt": vessel.dwt, "route_name": vessel.route_name, "route": vessel.route, "progress": vessel.progress,
         "speed_knots": vessel.speed_knots, "fuel": vessel.fuel, "fuel_name": FUEL_NAMES.get(vessel.fuel, vessel.fuel), "chief_engineer": vessel.chief_engineer, "is_demo": vessel.is_demo,
         "engine": f"{engine.maker} {engine.model}", "power_kw": engine.mcr_kw, "health": health(m, active), "load": load if m else None,
         "sfoc": an.get("iso", {}).get("sfoc"), "sfoc_expected": an.get("expected", {}).get("sfoc"), "excess_g": an.get("excess_g", 0.0) if m else None, "reliable": an.get("reliable", False),
         "waste": _rounded(total), "waste_engine": _rounded(engine_waste), "waste_hull": _rounded(hull_waste), "fuel_t_day": round(daily, 1),
-        "cost_per_tonne": round(costs.cost_per_tonne(vessel.fuel, vessel.eu_share, p)), "last_measurement": m.taken_at.isoformat() if m else None,
-        "problems": [{"id": d.id, "name": fault_name(d), "severity": d.severity, "g_kwh": d.cost_g_kwh} for d in active], "cii": rating,
+        "cost_per_tonne": round(cost_per_tonne(vessel, p)), "last_measurement": m.taken_at.isoformat() if m else None,
+        "problems": [{"id": d.id, "name": fault_name(d), "severity": d.severity, "g_kwh": d.cost_g_kwh} for d in active], "cii": rating, "cii_note": cii_note,
     }
 
 
@@ -115,7 +141,7 @@ def savings(db: Session, vessel_id: str | None = None, p: dict | None = None) ->
     for r in rows:
         vessel = db.get(models.Vessel, r.vessel_id)
         days = (clock.today() - r.since).days * vessel.sea_days_per_year / 365
-        usd = r.t_day * costs.cost_per_tonne(vessel.fuel, vessel.eu_share, p)
+        usd = r.t_day * cost_per_tonne(vessel, p)
         items.append({"id": r.id, "vessel_id": r.vessel_id, "vessel": vessel.name, "description": r.description, "source": r.source, "g_kwh": r.g_kwh, "t_day": r.t_day, "usd_day": round(usd), "since": r.since.isoformat(),
                       "t_so_far": round(r.t_day * days, 1), "usd_so_far": round(usd * days), "simulated": vessel.is_demo})
     return {"items": items, "usd_day": sum(v["usd_day"] for v in items), "usd_so_far": sum(v["usd_so_far"] for v in items), "t_so_far": round(sum(v["t_so_far"] for v in items), 1)}
@@ -184,7 +210,7 @@ def detail(db: Session, vessel: models.Vessel) -> dict:
     D = models.Diagnosis
     closed = db.query(D).filter(D.vessel_id == vessel.id, D.status.in_(("resolved", "dismissed"))).order_by(D.closed_at.desc()).limit(8).all()
     return {
-        **summary(db, vessel, p), "notes": vessel.notes, "eu_share": vessel.eu_share, "sea_days_per_year": vessel.sea_days_per_year,
+        **summary(db, vessel, p), "notes": vessel.notes, "eu_share": vessel.eu_share, "sea_days_per_year": vessel.sea_days_per_year, "aux_fuel_pct": aux_fuel_pct(vessel), "lng_cycle": _cycle(vessel),
         "engine_card": {"maker": engine.maker, "model": engine.model, "cylinders": engine.cylinders, "bore_mm": engine.bore_mm, "stroke_mm": engine.stroke_mm, "mcr_kw": engine.mcr_kw, "mcr_rpm": engine.mcr_rpm,
                         "control": engine.control, "tc_model": engine.tc_model, "tc_count": engine.tc_count, "firing_order": engine.firing_order, "limits": engine.limits},
         "levers": lever_dicts(engine), "measurement": measurement_dict(m) if m else None, "quantities": quantities(m) if m else [], "cylinders": cylinders(m) if m else [],

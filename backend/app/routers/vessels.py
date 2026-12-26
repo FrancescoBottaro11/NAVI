@@ -165,7 +165,7 @@ def optimize(vessel_id: str, d: LoadRequest, db: Session = Depends(get_db)):
 def simulate(vessel_id: str, d: SimulateRequest, db: Session = Depends(get_db)):
     v = mutations.vessel_or_404(db, vessel_id)
     r = optimization.simulate(db, v, d.adjustments, d.load)
-    cost = costs.waste_cost(r["delta_g_kwh"], v.engine.mcr_kw * r["load"], v.fuel, v.eu_share, v.sea_days_per_year, views.prices(db))
+    cost = costs.waste_cost(r["delta_g_kwh"], v.engine.mcr_kw * r["load"], v.fuel, v.eu_share, v.sea_days_per_year, views.prices(db), costs.lng_cycle_of(v.engine))
     return {**r, "cost": {k: round(x, 2 if k == "t_day" else 0) for k, x in cost.items()}}
 
 

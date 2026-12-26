@@ -96,6 +96,7 @@ def init_db() -> None:
 
     if path := sqlite_path():
         migrations.migrate(path)
+        migrations.upgrade(path)
     Base.metadata.create_all(engine())
     migrations.stamp(engine())
 

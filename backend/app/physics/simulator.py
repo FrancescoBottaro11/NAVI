@@ -59,7 +59,7 @@ def measure(engine: models.Engine, load: float, adjustments: dict, ambient_value
     for k in CHANNELS:
         s = QUANTITIES[k].sigma * NOISE
         true[k] += rng.normal(0, s) * (true[k] / 100 if QUANTITIES[k].relative else 1.0)
-    read = iso.from_iso({k: true[k] for k in CHANNELS}, ambient_values)
+    read = iso.from_iso({k: true[k] for k in CHANNELS}, ambient_values, adjusted=iso.uses_adjusted_pmax(engine), backpressure_offset=iso.structural_backpressure(engine))
     fixed = np.random.default_rng(int((engine.simulation or {}).get("seed", 0)) + 7)
     cylinders = []
     for n in range(1, engine.cylinders + 1):

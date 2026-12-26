@@ -46,7 +46,8 @@ def _checks(v: dict, load: float, cylinders: list) -> tuple[list[str], bool]:
 
 def analyse(engine: models.Engine, values: dict, cylinders: list[dict], load: float, adjustments: dict) -> tuple[dict, list[diagnostics.Finding]]:
     curve = ShopCurve(engine.shop_test)
-    corrected = iso.to_iso(values)
+    values, derived = iso.derive_dt_cooler(values)
+    corrected = iso.to_iso(values, adjusted=iso.uses_adjusted_pmax(engine), backpressure_offset=iso.structural_backpressure(engine))
     dev = curve.deviations(corrected, load)
     expected = {k: v for k, v in curve.all(load).items() if k in CHANNELS}
     # The effect of settings changed on purpose is not a fault
@@ -70,6 +71,8 @@ def analyse(engine: models.Engine, values: dict, cylinders: list[dict], load: fl
             t.cost_g_kwh *= excess / explained
         explained = excess
     warnings, implausible = _checks(values, load, cylinders)
+    if derived:
+        warnings.append(derived)
     if engine.maker.lower().startswith(("wingd", "wärtsilä", "wartsila")):
         warnings.append("Approximate ISO correction: the maker does not publish its coefficients.")
     result = {
