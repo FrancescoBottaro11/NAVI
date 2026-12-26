@@ -226,7 +226,7 @@ def p_diagnosi(c: Ctx, i: Intento):
     lavoro = next((x for x in p["interventi"] if x["stato"] != "fatto"), None)
     if lavoro:
         testo += f"\n\nL'intervento è già in programma: «{lavoro['titolo']}»."
-        return Risposta(testo, [f"Quando è previsto?", f"Scrivi alla {nome}", f"Andamento della {nome}"], offerta={"intento": "messaggio", "dati": {**base, "diagnosi_id": p["id"]}})
+        return Risposta(testo, ["Mostrami gli interventi", f"Scrivi alla {nome}", f"Andamento della {nome}"], offerta={"intento": "messaggio", "dati": {**base, "diagnosi_id": p["id"]}})
     if p["si_regola"]:
         testo += "\n\n**La buona notizia:** si corregge con una regolazione, senza smontare niente. " + ("Cerco quella migliore?" if p["guasto"] == "anticipo_basso" else "Preparo il messaggio per la nave?")
         offerta = {"intento": "ottimizza", "dati": base} if p["guasto"] == "anticipo_basso" else {"intento": "messaggio", "dati": {**base, "diagnosi_id": p["id"]}}
