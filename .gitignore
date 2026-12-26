@@ -1,0 +1,45 @@
+# Dipendenze
+node_modules/
+.venv/
+.venv-locale/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Segreti: mai in git
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dati locali
+backend/data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Compilati, registri e cache
+.next/
+out/
+dist/
+build/
+*.log
+.pytest_cache/
+.ruff_cache/
+.cache/
+*.tsbuildinfo
+next-env.d.ts
+test-results/
+playwright-report/
+
+# Sistema ed editor
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
