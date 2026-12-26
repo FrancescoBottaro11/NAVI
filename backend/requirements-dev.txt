@@ -1,2 +1,4 @@
 -r requirements.txt
+-r requirements-modelli.txt
 pytest>=8.3
+pytest-xdist>=3.6

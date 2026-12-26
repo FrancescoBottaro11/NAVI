@@ -180,9 +180,9 @@ def cilindro(testo: str) -> int | None:
 
 CARBURANTI = {
     "VLSFO": ("vlsfo", "basso zolfo", "low sulphur", "olio combustibile", "bunker"),
-    "HFO": ("hfo", "ifo", "ifo380", "ifo 380", "olio pesante", "nafta pesante", "alto zolfo", "hsfo"),
+    "HSFO": ("hfo", "ifo", "ifo380", "ifo 380", "olio pesante", "nafta pesante", "alto zolfo", "hsfo"),
     "MGO": ("mgo", "gasolio", "marine gas oil", "diesel marino", "mdo"),
-    "LNG": ("lng", "gnl", "gas naturale", "metano liquido"),
+    "GNL": ("lng", "gnl", "gas naturale", "metano liquido"),
 }
 
 

@@ -69,7 +69,7 @@ def _passo_modello(llm, *, inizio: float, **richiesta):
             time.sleep(pausa)
 
 
-def _componi(c: strumenti.ContestoAgente, r: RispostaNavi, scritture_riuscite: bool) -> RispostaTurno:
+def _componi(c: strumenti.ContestoAgente, r: RispostaNavi, scritture_riuscite: bool, scrive_dai_risultati: bool = False) -> RispostaTurno:
     """Gli esiti dal registro, il testo dal modello. Il testo si sostituisce solo quando il registro lo smentisce."""
     testo = (r.testo or "").strip()
     fallimenti = risposta_svc.fallimenti_del_turno(c.db, c.chat_id)
@@ -79,7 +79,8 @@ def _componi(c: strumenti.ContestoAgente, r: RispostaNavi, scritture_riuscite: b
     parti = [x for x in c.conferme if x and x not in testo]
     if testo:
         parti.append(testo)
-    parti += [risposta_svc.riga_fallimento(f) for f in fallimenti if risposta_svc.riga_fallimento(f) not in testo]
+    if not scrive_dai_risultati or not testo:  # il cervello locale il motivo del rifiuto lo ha già scritto
+        parti += [risposta_svc.riga_fallimento(f) for f in fallimenti if risposta_svc.riga_fallimento(f) not in testo]
     return RispostaTurno(
         testo="\n\n".join(parti) or "Non ho trovato niente da dirti su questo. Prova a chiedermelo in un altro modo.",
         azioni=list(c.azioni), schede=list(c.schede), fonti=list(c.fonti), seguiti=[s for s in r.seguiti if s][:4],
@@ -126,10 +127,10 @@ def rispondi(
     scritture_riuscite = False
     inizio = time.monotonic()
 
-    def correggi(chiave: str, r: RispostaNavi, nota: str) -> None:
+    def correggi(chiave: str, r: RispostaNavi, nota: str, grezzo: list) -> None:
         corretto.add(chiave)
         traccia.registra_strumento(chiave, 0, "corretta")
-        items.append({"tipo": "modello", "testo": r.testo})
+        items.extend(grezzo or [{"tipo": "modello", "testo": r.testo}])  # la storia si allunga soltanto, non si riscrive
         items.append({"tipo": "utente", "testo": nota})
 
     for giro in range(MAX_GIRI):
@@ -144,17 +145,17 @@ def rispondi(
             r = passo.risposta
             if not llm.scrive_dai_risultati:  # controlli per un modello vero: il cervello locale scrive solo dai risultati
                 if "domanda_evitabile" not in corretto and risposta_svc.domanda_evitabile(r.testo, chiamate):
-                    correggi("domanda_evitabile", r, risposta_svc.NOTA_CERCA_PRIMA)
+                    correggi("domanda_evitabile", r, risposta_svc.NOTA_CERCA_PRIMA, passo.grezzo)
                     continue
                 if "domanda_ripetuta" not in corretto and risposta_svc.domanda_ripetuta(r.testo, history):
-                    correggi("domanda_ripetuta", r, risposta_svc.NOTA_DOMANDA_RIPETUTA)
+                    correggi("domanda_ripetuta", r, risposta_svc.NOTA_DOMANDA_RIPETUTA, passo.grezzo)
                     continue
                 fuori = [] if "numeri_non_letti" in corretto else risposta_svc.numeri_non_letti(r.testo, materiali)
                 if fuori:
-                    correggi("numeri_non_letti", r, risposta_svc.nota_numeri(fuori))
+                    correggi("numeri_non_letti", r, risposta_svc.nota_numeri(fuori), passo.grezzo)
                     continue
             stato["cervello"] = r.memoria
-            return _componi(c, r, scritture_riuscite)
+            return _componi(c, r, scritture_riuscite, llm.scrive_dai_risultati)
         items.extend(passo.grezzo)
         for ch in passo.chiamate:
             chiamate += 1

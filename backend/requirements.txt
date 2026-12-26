@@ -9,6 +9,3 @@ numpy>=2.0
 scipy>=1.13
 openpyxl>=3.1
 tzdata>=2024.2
-# Servono solo quando si accende un modello vero (PROVIDER_MODE=openai oppure anthropic)
-openai>=1.66
-anthropic>=0.39
