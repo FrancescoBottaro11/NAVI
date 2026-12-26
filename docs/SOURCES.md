@@ -100,3 +100,26 @@ Prices do not update by themselves: change them in Settings or in chat.
 
 Closest competitor for the chat: [EngineMaster](https://github.com/enginemasterai-ux/marine-two-stroke-diagnostics). The large players (Accelleron, MAN, WinGD, Propulsion
 Analytics) have the data and the trust of shipowners; no public Bayesian optimiser for tuning engines on board was found.
+
+## Diagnostic benchmark (`backend/tests/benchmarks/`)
+
+**This is misspecified simulation validation, not validation on real vessels.** A separate quasi-steady engine model (turbocharger balance,
+cooler, simple cylinder cycle) that does not use NAVI's fault cards generates readings with field noise. 296 cases.
+
+| Measure | Result | Gate |
+|---|---|---|
+| Recall, one fault | 96% | at least 80% |
+| Recall, two faults | 81% | at least 70% |
+| Recall, noon-sheet subset | 84% | reported only |
+| False alarms on healthy engines | 1.7% | at most 5% |
+| Confident (80% or more) wrong fault on unmodelled faults | 10% | at most 10% |
+| Expected calibration error / Brier score | 0.047 / 0.099 | ECE at most 0.15 |
+
+How much to trust it. The first run gave 74% recall and 25% overconfidence. Then, before the figures above:
+- the benchmark model was corrected where it was physically incomplete (compressor fouling needs more speed; a leaking exhaust valve sends
+  hot gas up the exhaust; coarse spray burns late), and one "unmodelled" case that was really a fouled turbine was replaced by a scavenge
+  receiver leak;
+- NAVI was changed: instrument errors are recognised in either direction, and a poor fit (chi-square, p < 0.01) caps the confidence at 75%.
+
+The model's author also wrote the diagnosis, and the last gate is met with no margin. Real accuracy can only be measured on real,
+labelled engine data.

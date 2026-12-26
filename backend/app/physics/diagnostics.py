@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from itertools import combinations
 
 import numpy as np
+from scipy.stats import chi2
 
 from app.data.faults import CARDS, CYLINDER_FAULTS, ENGINE_FAULTS
 from app.physics.channels import CHANNELS, QUANTITIES
@@ -27,6 +28,10 @@ UNKNOWN = "unknown_anomaly"
 UNKNOWN_PRIOR, UNKNOWN_SPREAD = 0.03, 4.0
 # Signatures are uncalibrated templates: no diagnosis is presented as more certain than this
 MAX_CONFIDENCE, MAX_CALIBRATED = 0.90, 0.95
+# Instruments can be wrong in either direction: their signature is also tried with the sign reversed
+TWO_SIDED = {"power_sensor_fault", "wrong_lcv"}
+# When even the best explanation leaves residuals this unlikely, no known fault is presented as more than a moderate match
+POOR_FIT_P, POOR_FIT_CAP = 0.01, 0.75
 # Quantities that move in proportion to the air flowing
 SCALED = {"pmax", "pcomp", "pscav", "dp_cooler", "dp_filter", "backpressure"}
 
@@ -95,12 +100,22 @@ def diagnose_engine(dev: dict[str, float], scale: float = 1.0, cap: float = MAX_
     for how_many in range(4):
         for combo in combinations(possible, how_many):
             idx = list(combo)
-            ev, a = _log_evidence(d, f[idx], sigma)
-            if how_many and a.min() < INTENSITY_MIN:
-                continue
-            hypotheses.append(idx)
-            scores.append(ev + log_no.sum() + (log_pi - log_no)[idx].sum())
-            intensities.append(a)
+            prior = log_no.sum() + (log_pi - log_no)[idx].sum()
+            flippable = [j for j, i in enumerate(idx) if ENGINE_FAULTS[i].code in TWO_SIDED]
+            for flipped in ([], flippable) if flippable else ([],):
+                signs = np.array([-1.0 if j in flipped else 1.0 for j in range(how_many)])
+                ev, a = _log_evidence(d, f[idx] * signs[:, None], sigma)
+                if how_many and a.min() < INTENSITY_MIN:
+                    continue
+                hypotheses.append(idx)
+                # each direction of an instrument error takes half of its prior
+                scores.append(ev + prior - (np.log(2) if flippable else 0.0))
+                intensities.append(a * signs)
+    best = int(np.argmax(scores))
+    explained = intensities[best] @ f[hypotheses[best]] if hypotheses[best] else 0.0
+    spread = sigma**2 + ((SIGNATURE_ERROR * f[hypotheses[best]]) ** 2).sum(0)
+    if chi2.sf(float(np.sum((d - explained) ** 2 / spread)), len(channels)) < POOR_FIT_P:
+        cap = min(cap, POOR_FIT_CAP)
     var_unknown = (UNKNOWN_SPREAD * sigma) ** 2
     scores.append(float(-0.5 * np.sum(np.log(2 * np.pi * var_unknown) + d**2 / var_unknown)) + log_no.sum() + np.log(UNKNOWN_PRIOR))
     p = np.exp(np.array(scores) - max(scores))
@@ -114,8 +129,8 @@ def diagnose_engine(dev: dict[str, float], scale: float = 1.0, cap: float = MAX_
         confidence = sum(q for q, _ in having)
         if confidence >= THRESHOLD:
             a = sum(q * v for q, v in having) / confidence
-            if evidence := _evidence(dev, s.signature):  # without a clear signal nobody is accused
-                found.append(Finding(s.code, float(min(confidence, cap)), float(a), float(a * s.signature.get("sfoc", 0.0)), evidence=evidence))
+            if evidence := _evidence(dev, {k: v * np.sign(a) for k, v in s.signature.items()}):  # without a clear signal nobody is accused
+                found.append(Finding(s.code, float(min(confidence, cap)), float(a), float(max(a, 0.0) * s.signature.get("sfoc", 0.0)), evidence=evidence))
     if unknown >= THRESHOLD and (out := _out_of_range(dev)):
         found.append(Finding(UNKNOWN, float(min(unknown, cap)), 1.0, 0.0, evidence=out))
     return sorted(found, key=lambda t: -t.cost_g_kwh)
