@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { num, usd } from "@/lib/format";
 import type { ApiError } from "@/lib/api";
 import type { Health } from "@/lib/types";
@@ -35,7 +35,7 @@ export function BigNumber({ value, dec = 0, unit, className = "text-3xl" }: { va
   );
 }
 export function Money({ value, period = "a day", className = "text-3xl" }: { value: number; period?: string; className?: string }) {
-  return <span className={`font-semibold leading-none ${className}`}>{usd(value)}<span className="ml-1 inline-block text-[0.5em] font-medium text-muted">{period}</span></span>;
+  return <span className={`whitespace-nowrap font-semibold leading-none ${className}`}>{usd(value)}<span className="ml-0.5 text-[max(0.45em,0.8125rem)] font-medium text-muted">{period === "a day" ? "/day" : period === "a year" ? "/year" : ` ${period}`}</span></span>;
 }
 
 export function PageHeader({ title, subtitle, actions, sea = false }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; sea?: boolean }) {
@@ -84,10 +84,13 @@ export function Choices<T extends string>({ items, value, onChange, label }: { i
   );
 }
 export function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+  const id = useId(), [opener] = useState(() => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null)));
+  // Whatever opened the dialog gets the focus back
+  useEffect(() => () => { setTimeout(() => { if (opener?.isConnected && !document.querySelector("dialog[open]")) opener.focus(); }); }, [opener]);
   return (
-    <dialog open={false} ref={(d) => { if (d && !d.open) d.showModal(); }} onClose={close} onClick={(e) => { if (e.target === e.currentTarget) close(); }} aria-label={title}
+    <dialog open={false} ref={(d) => { if (d && !d.open) d.showModal(); }} onClose={close} onClick={(e) => { if (e.target === e.currentTarget) close(); }} aria-labelledby={id}
       className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-xl border border-rule-strong bg-paper p-0 text-ink shadow-[var(--lift)] backdrop:bg-black/40">
-      <div className="p-5"><div className="mb-4 flex items-center justify-between gap-4"><h2 className="text-xl font-semibold">{title}</h2><button className="btn btn-quiet !min-h-9 !px-2" onClick={close} aria-label="Close"><Icon name="close" /></button></div>{children}</div>
+      <div className="p-5"><div className="mb-4 flex items-center justify-between gap-4"><h2 id={id} className="text-xl font-semibold">{title}</h2><button className="btn btn-quiet !min-h-9 !px-2" onClick={close} aria-label="Close"><Icon name="close" /></button></div>{children}</div>
     </dialog>
   );
 }

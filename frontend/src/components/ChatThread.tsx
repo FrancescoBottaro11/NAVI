@@ -63,7 +63,11 @@ export function ChatThread({ chatId, context, empty, initial, narrow = false }: 
     }).catch((e) => alive && setError({ text: e.message }));
     return () => { alive = false; };
   }, [chatId]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { bottom.current?.scrollIntoView({ block: "end", behavior: fresh ? "smooth" : "auto" }); }, [messages, busy, error, fresh]);
+  useEffect(() => {
+    // Opening a chat with something to decide lands on it; otherwise on the latest message
+    const waiting = !fresh && !busy ? bottom.current?.parentElement?.querySelector("[data-pending]") : null;
+    if (waiting) waiting.scrollIntoView({ block: "center" }); else bottom.current?.scrollIntoView({ block: "end", behavior: fresh ? "smooth" : "auto" });
+  }, [messages, busy, error, fresh]);
   useEffect(() => { const a = box.current; if (a) { a.style.height = "auto"; a.style.height = `${Math.min(a.scrollHeight, 180)}px`; } }, [text]);
 
   const upload = async (list: FileList | null) => {

@@ -16,6 +16,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app import clock, models
+from app.config import settings
 from app.agent import actions, ledger, memories, trace, turn
 from app.agent import state as state_svc
 from app.agent.context import ValidContext
@@ -387,20 +388,20 @@ def today(db: Session, user_id: str) -> dict:
     items = []
     for d in sorted((views.diagnosis_dict(db, x) for x in views.active_diagnoses(db)), key=lambda x: (x["status"] == "in_progress", -x["cost"]["usd_day"])):
         if d["family"] == "measurement":
-            items.append({"type": "data", "vessel_id": d["vessel_id"], "vessel": d["vessel"], "text": d["name"], "value": "data to check", "question": f"Can I trust {d['vessel']}'s data?", "weight": 900})
+            items.append({"type": "data", "vessel_id": d["vessel_id"], "vessel": d["vessel"], "text": d["name"], "value": "Check sensor", "question": f"Can I trust {d['vessel']}'s data?", "weight": 900})
         elif d["status"] == "open":
             items.append({"type": "problem", "vessel_id": d["vessel_id"], "vessel": d["vessel"], "text": d["name"], "usd_day": d["cost"]["usd_day"], "severity": d["severity"],
                           "question": f"Why is {d['vessel']} burning so much?", "weight": d["cost"]["usd_day"]})
     for i in views.interventions(db, open_only=True):
         if i["due_date"] and date.fromisoformat(i["due_date"]) <= clock.in_days(7):
             when = date.fromisoformat(i["due_date"])
-            items.append({"type": "due", "vessel_id": i["vessel_id"], "vessel": i["vessel"], "text": i["title"], "value": ("overdue, due " if i["overdue"] else "due ") + clock.relative(when),
+            items.append({"type": "due", "vessel_id": i["vessel_id"], "vessel": i["vessel"], "text": i["title"], "value": ("Overdue, due " if i["overdue"] else "Due ") + clock.relative(when), "overdue": i["overdue"],
                           "question": f"Tell me about the interventions on {i['vessel']}", "weight": 2000 if i["overdue"] else 1500})
     for z in actions.all_pending(db, user_id):
-        items.append({"type": "confirmation", "vessel_id": z.vessel_id, "vessel": None, "text": z.label, "value": "waiting for your ok", "chat_id": z.chat_id, "weight": 3000})
+        items.append({"type": "confirmation", "vessel_id": z.vessel_id, "vessel": None, "text": z.label, "value": "Approval needed", "chat_id": z.chat_id, "weight": 3000})
     for v in f["vessels"]:
         if v["last_measurement"] is None or (clock.now_utc() - datetime.fromisoformat(v["last_measurement"])).days > 45:
-            items.append({"type": "measurement", "vessel_id": v["id"], "vessel": v["name"], "text": "Old or missing measurement", "value": "a new measurement is needed",
+            items.append({"type": "measurement", "vessel_id": v["id"], "vessel": v["name"], "text": "Old or missing measurement", "value": "New measurement needed",
                           "question": f"Write to {v['name']} to ask for a measurement", "weight": 700})
     items.sort(key=lambda x: -x.pop("weight"))
     return {"items": items[:8], "more": max(0, len(items) - 8), "totals": f["totals"]}
@@ -472,7 +473,9 @@ def execute(c: AgentContext, name: str, arguments: Any) -> dict:
     a, defect = _arguments(s, arguments)
     key = ledger.operation_key(name, a) if s.writes else ""
     marks = (len(c.actions), len(c.confirmations), len(c.cards), len(c.sources))
-    if defect:
+    if s.writes and settings().demo_readonly and name != "optimize_adjustments":
+        result = refusal("unavailable", "This is a read-only demonstration: nothing can be changed.")
+    elif defect:
         result = refusal("invalid", f"Invalid arguments: {defect}.")
     elif s.no_duplicates and (done := ledger.done_recently(c.db, c.chat_id, key)) is not None:
         result = refusal("duplicate", f"I had already done that: {done.label}.", action_id=done.id)

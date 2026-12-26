@@ -112,10 +112,10 @@ def set_defaults(db: Session) -> None:
     db.flush()
 
 
-def load(db: Session) -> None:
-    """Create the fleet only if the database has no vessels."""
+def load(db: Session, beside_real: bool = False) -> None:
+    """Create the fleet only if the database has no vessels, or beside the real ones on a demo reset."""
     set_defaults(db)
-    if db.query(models.Vessel).count():
+    if db.query(models.Vessel).filter_by(is_demo=True).count() or (not beside_real and db.query(models.Vessel).count()):
         db.commit()
         return
     now = clock.now_utc()

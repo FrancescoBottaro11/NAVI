@@ -101,3 +101,52 @@ def test_messages_and_engine_routes(db):
     assert c.patch(f"/api/v1/messages/{mid}", json={"status": "sent"}).json()["sent_at"]
     assert c.get(f"/api/v1/messages?vessel_id={v.id}").json()[0]["status"] == "sent"
     assert c.get("/api/v1/noon-template.csv").status_code == 200
+
+
+def test_full_demo_reset_keeps_real_vessels(db):
+    from fastapi.testclient import TestClient
+
+    from app import models
+    from app.main import app
+    from app.services import mutations, views
+
+    client = TestClient(app)
+    bora = client.post("/api/v1/vessels", json={"name": "Bora", "power_kw": 12000, "rpm": 100, "dwt": 80000, "type": "bulk_carrier", "speed_knots": 14}).json()["id"]
+    chat = client.get("/api/v1/chats").json()[0]["id"]
+    client.post(f"/api/v1/chats/{chat}/messages", json={"text": "how is the fleet?"})
+    client.post("/api/v1/reports", json={})
+    mutations.set_price(db, "price_mgo", 1234)
+    db.commit()
+    assert client.post("/api/v1/demo/reset", json={}).json()["vessels"] == 9
+    db.expire_all()
+    assert db.get(models.Vessel, bora).name == "Bora" and views.prices(db)["price_mgo"] != 1234
+    assert client.get(f"/api/v1/chats/{chat}").json()["messages"] == [] and client.get("/api/v1/reports").json() == []
+
+
+def test_sample_shop_test_can_be_imported(db):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    data = client.get("/api/v1/sample-shop-test.csv").content
+    f = client.post("/api/v1/files", files={"file": ("shop.csv", data, "text/csv")}).json()
+    r = client.post(f"/api/v1/files/{f['id']}/import", json={"vessel_id": "tramontana", "shop_test": True})
+    assert r.status_code == 200, r.text
+
+
+def test_read_only_demo_changes_nothing(db, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import models
+    from app.config import settings
+    from app.main import app
+
+    monkeypatch.setattr(settings(), "demo_readonly", True)
+    client = TestClient(app)
+    assert client.patch("/api/v1/settings", json={"key": "price_mgo", "value": 999}).status_code == 403
+    assert client.delete("/api/v1/vessels/ostro").status_code == 403
+    chat = client.get("/api/v1/chats").json()[0]["id"]
+    assert client.post(f"/api/v1/chats/{chat}/messages", json={"text": "set the VLSFO price to 900"}).status_code == 200
+    assert client.post(f"/api/v1/chats/{chat}/messages", json={"text": "why is Libeccio burning so much?"}).json()["message"]["cards"]
+    assert not db.query(models.Action).filter(models.Action.status.in_(("executed", "confirmed"))).count()

@@ -89,12 +89,13 @@ export function CurveChart({ data, height = 240 }: { data: Curve; height?: numbe
   return (
     <div>
       <div className="mb-1 flex flex-wrap gap-x-5 gap-y-1 font-narrow text-[0.875rem] text-muted">
-        <span className="flex items-center gap-1.5"><svg width="18" height="8"><path d="M0 4h18" stroke="var(--ink)" strokeWidth="2" /></svg>New engine</span>
-        <span className="flex items-center gap-1.5"><svg width="10" height="10"><circle cx="5" cy="5" r="4" fill="var(--blue)" opacity=".5" /></svg>Past measurements</span>
-        <span className="flex items-center gap-1.5"><svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="var(--red)" /></svg>Latest measurement</span>
+        <span className="flex items-center gap-1.5"><svg width="18" height="8" aria-hidden="true"><path d="M0 4h18" stroke="var(--ink)" strokeWidth="2" /></svg>New engine</span>
+        <span className="flex items-center gap-1.5"><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="var(--blue)" opacity=".5" /></svg>Past measurements</span>
+        <span className="flex items-center gap-1.5"><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="var(--red)" /></svg>Latest measurement</span>
       </div>
       <div ref={ref} className="relative" onPointerLeave={() => setHover(null)}>
-        <svg width="100%" height={height} viewBox={`0 0 ${w} ${height}`} role="img" aria-label={`${data.name} against load, ${data.vessel}`} className="block"
+        <svg width="100%" height={height} viewBox={`0 0 ${w} ${height}`} role="img" tabIndex={0} aria-label={`${data.name} against load, ${data.vessel}. Use the arrow keys to read the measurements.`} className="block"
+          onKeyDown={(e) => { const n = data.measurements.length; if (n && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); setHover((h) => (h === null ? n - 1 : Math.min(n - 1, Math.max(0, h + (e.key === "ArrowLeft" ? -1 : 1))))); } }} onBlur={() => setHover(null)}
           onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(), px = ((e.clientX - r.left) / r.width) * w, py = e.clientY - r.top; let k: number | null = null, d = 900; data.measurements.forEach((q, i) => { const z = (X(q.load) - px) ** 2 + (Y(q.value) - py) ** 2; if (z < d) { d = z; k = i; } }); setHover(k); }}>
           {ty.map((q) => <g key={q}><line x1={m.s} x2={w - m.d} y1={Y(q)} y2={Y(q)} stroke="var(--rule)" /><text x={m.s - 8} y={Y(q) + 4} textAnchor="end" className="fill-muted font-narrow text-[13px] tabular-nums">{num(q, dy)}</text></g>)}
           {[0.25, 0.5, 0.75, 1].filter((c) => c >= c0 && c <= c1).map((c) => <text key={c} x={X(c)} y={height - 20} textAnchor={c === 1 ? "end" : "middle"} className="fill-muted font-narrow text-[13px]">{num(c * 100)}%</text>)}
@@ -102,6 +103,7 @@ export function CurveChart({ data, height = 240 }: { data: Curve; height?: numbe
           <path d={data.line.map((p, i) => `${i ? "L" : "M"}${X(p.load).toFixed(1)} ${Y(p.value).toFixed(1)}`).join("")} fill="none" stroke="var(--ink)" strokeWidth="2" strokeLinejoin="round" />
           {data.measurements.map((q, i) => <circle key={i} cx={X(q.load)} cy={Y(q.value)} r={q.latest ? 6 : hover === i ? 5.5 : 4} fill={q.latest ? "var(--red)" : "var(--blue)"} opacity={q.latest || hover === i ? 1 : 0.5} stroke="var(--sheet)" strokeWidth={q.latest ? 2 : 0} />)}
         </svg>
+        <span className="sr-only" aria-live="polite">{s ? `${day(s.at, true)}: ${num(s.value, data.decimals)} ${data.unit} at ${num(s.load * 100)}% load` : ""}</span>
         {s && <Tooltip x={X(s.load)} w={w} title={day(s.at, true)} rows={[{ name: `at ${num(s.load * 100)}% load`, value: `${num(s.value, data.decimals)} ${data.unit}` }]} />}
       </div>
       <NumbersTable headers={["Date", "Load", `${data.name} (${data.unit})`]} rows={data.measurements.map((q) => [day(q.at, true), `${num(q.load * 100)}%`, num(q.value, data.decimals)])} />

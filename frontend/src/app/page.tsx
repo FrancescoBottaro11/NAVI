@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { DemoTour } from "@/components/DemoTour";
 import { ChatThread } from "@/components/ChatThread";
 import { Loading, ErrorBox, Money } from "@/components/Primitives";
 import { Icon } from "@/components/Icons";
@@ -15,12 +17,14 @@ export default function ChatPage() {
   const { data: chats, error, reload } = useData<ChatSummary[]>("chats"), { data: today } = useData<Today>("today"), { data: status } = useData<AppStatus>("status");
   const [selected, setSelected] = useState<string | null>(null), [list, setList] = useState(false), [question, setQuestion] = useState<{ t: string; n: number } | null>(null), [confirming, setConfirming] = useState<string | null>(null);
   const current = chats?.find((c) => c.id === selected) ?? chats?.find((c) => c.is_main);
-  useEffect(() => { const c = new URLSearchParams(location.search).get("chat"); if (c) setSelected(c); }, []);
+  const params = useSearchParams(), asked = params.get("chat");
+  useEffect(() => { if (asked) setSelected(asked); }, [asked]);
   if (error && !chats) return <div className="p-6"><ErrorBox error={error} retry={reload} /></div>;
   if (!chats || !current) return <div className="px-6"><Loading text="Opening the chat…" /></div>;
   const open = (id: string) => { setSelected(id); setQuestion(null); setList(false); setConfirming(null); };
   const create = async () => { const c = await api<ChatSummary>("chats", { body: {} }); await reload(); open(c.id); };
   const title = (c: ChatSummary) => (c.is_main ? "Main chat" : c.title);
+  const messaged = !!current.preview || !!question?.t;
   return (
     <div className="flex h-full min-h-0">
       <div className="flex min-w-0 flex-1 flex-col">
@@ -32,6 +36,8 @@ export default function ChatPage() {
               {confirming === c.id ? <button className="btn !min-h-8 mr-1 text-red-text" onClick={async () => { await api(c.is_main ? `chats/${c.id}/clear` : `chats/${c.id}`, { method: c.is_main ? "POST" : "DELETE" }); await reload(); setSelected(null); setList(false); setConfirming(null); setQuestion({ t: "", n: Date.now() }); }}>{c.is_main ? "Clear?" : "Delete?"}</button>
                 : <button className="btn btn-quiet !px-2" aria-label={c.is_main ? "Clear the main chat" : `Delete ${c.title}`} onClick={() => setConfirming(c.id)}><Icon name="trash" size={18} /></button>}</li>)}</ul></>}
         </div>
+        {messaged && <h1 className="sr-only">NAVI chat: {title(current)}</h1>}
+        <DemoTour ask={(t) => setQuestion({ t, n: Date.now() })} />
         <div className="min-h-0 flex-1">
           <ChatThread key={`${current.id}-${question?.n ?? 0}`} chatId={current.id} initial={question?.t} empty={(ask) => (
             <div className="pb-4 pt-[8vh]">

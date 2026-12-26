@@ -1,0 +1,12 @@
+**
+!backend/app/**
+!backend/requirements.lock
+!backend/requirements-models.txt
+!frontend/**
+!scripts/container.sh
+**/node_modules
+**/.next
+**/__pycache__
+**/test-results
+**/.env
+**/.env.*

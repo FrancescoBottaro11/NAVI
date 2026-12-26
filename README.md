@@ -23,6 +23,20 @@ You need [Python](https://www.python.org/downloads/) 3.11 to 3.14 and [Node.js](
 The first time it installs what is needed (a few minutes, with internet). Then it opens <http://localhost:3100> by itself.
 Press Ctrl+C or close the window to stop it. Data stay in `backend/data/navi.db`. The old `avvia.*` launchers still work.
 
+## Or with Docker
+
+```bash
+docker compose up
+```
+
+Then open <http://localhost:3100>. Data stay in the `navi-data` volume. There is no password, so the port is published only to this
+computer. For a shared demonstration set `NAVI_DEMO_READONLY=true`: visitors can look and ask, not change anything.
+
+## A first tour
+
+On the first visit the chat page offers a five-step tour: fleet triage, a doubtful sensor, diagnosis to verified job, safe
+optimization, and your own vessel. Settings, "Start guided tour", brings it back.
+
 ## What to ask
 
 - "How is the fleet doing?"
@@ -34,8 +48,8 @@ Press Ctrl+C or close the window to stop it. Data stay in `backend/data/navi.db`
 - "VLSFO is $700"
 - "Undo"
 
-You can also drop a CSV or Excel file with measurements into the chat. The Data page has a sample file to download.
-To go back to day one: Settings, "Restart the demo".
+You can also drop a CSV or Excel file with measurements or noon reports into the chat. The Data page has sample files to download.
+To go back to day one: Settings, "Restart the demo". Vessels you added are kept.
 
 ## Using a hosted model
 
@@ -45,6 +59,9 @@ chat, with the same tools and the same confirmations, uses OpenAI or Anthropic:
 1. copy `backend/.env.example` to `backend/.env`
 2. write `PROVIDER_MODE=openai` or `PROVIDER_MODE=anthropic`, and the key
 3. restart NAVI: missing packages are installed by themselves
+4. check it: Settings, "Test connection"
+
+With `OPENAI_BASE_URL` set (Ollama, vLLM, LiteLLM) NAVI speaks Chat Completions; `OPENAI_API_STYLE` forces one of the two styles.
 
 From then on your questions and the data needed to answer leave the computer for the chosen provider, and are billed. The connection has
 only been tested with fake answers: the first try with a real key is still to be done.

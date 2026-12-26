@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-opus-5-6"
 
+    # For a shared demonstration: visitors can look and ask, not change anything
+    demo_readonly: bool = Field(default=False, validation_alias=AliasChoices("navi_demo_readonly", "demo_readonly"))
     database_url: str = ""
     inbox_dir: str = Field(default="", validation_alias=AliasChoices("inbox_dir", "cartella_in_arrivo"))
     watch_inbox: bool = Field(default=True, validation_alias=AliasChoices("watch_inbox", "osserva_cartella"))

@@ -121,9 +121,9 @@ def _chart(r: Search, recommended: np.ndarray, baseline: np.ndarray) -> dict:
     gx, gy = np.meshgrid(xs, ys)
     pt = np.tile(recommended, (n * n, 1))
     pt[:, a], pt[:, b] = gx.ravel(), gy.ravel()
-    m, _ = r.gp.predict(r.unit(pt))
+    m, s = r.gp.predict(r.unit(pt))
     p = r.confidence(r.unit(pt))
-    return {"axes": [r.variables[a].key, r.variables[b].key], "x": xs.round(3).tolist(), "y": ys.round(3).tolist(), "sfoc": m.reshape(n, n).round(2).tolist(), "confidence": p.reshape(n, n).round(3).tolist()}
+    return {"axes": [r.variables[a].key, r.variables[b].key], "x": xs.round(3).tolist(), "y": ys.round(3).tolist(), "sfoc": m.reshape(n, n).round(2).tolist(), "uncertainty": s.reshape(n, n).round(2).tolist(), "confidence": p.reshape(n, n).round(3).tolist()}
 
 
 def _seed(vessel: models.Vessel, load: float) -> int:

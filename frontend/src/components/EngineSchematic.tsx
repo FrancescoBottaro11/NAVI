@@ -36,7 +36,7 @@ export function EngineSchematic({ cylinders, order, rpm, faults }: { cylinders: 
   const plain = "fill-muted font-narrow text-[13px]", label = (z: string) => (zone.has(z) ? "fill-red-text font-narrow text-[13px] font-semibold" : plain);
   return (
     <div className="overflow-x-auto">
-      <svg viewBox={`0 0 ${width} 268`} role="img" aria-label={`Section of a ${N}-cylinder engine`} className="mx-auto block h-auto w-full" style={{ maxWidth: width * 1.35, minWidth: Math.min(width, 560) }}>
+      <svg viewBox={`0 0 ${width} 284`} role="img" aria-label={`Section of a ${N}-cylinder engine`} className="mx-auto block h-auto w-full" style={{ maxWidth: width * 1.35, minWidth: Math.min(width, 560) }}>
         <g fill="none" strokeLinejoin="round">
           {/* Exhaust gas: from the cylinders to the turbine */}
           <path d={`M104 26H${x0 + N * pitch - 14}V46H114q-12 0 -12 12V96H78V52q0 -26 26 -26z`} fill={tint("exhaust", "var(--land)")} stroke={col("exhaust")} strokeWidth={sw("exhaust")} />
@@ -65,7 +65,7 @@ export function EngineSchematic({ cylinders, order, rpm, faults }: { cylinders: 
               <line ref={(e) => { rods.current[i] = e; }} x1="0" y1={top + 72} x2="0" y2={axis - r} stroke="var(--ink)" strokeWidth="2.5" />
               <circle cx="0" cy={axis} r={r + 5} fill="none" stroke="var(--rule-strong)" strokeWidth="1" />
               <line ref={(e) => { cranks.current[i] = e; }} x1="0" y1={axis} x2="0" y2={axis - r} stroke="var(--ink)" strokeWidth="5" strokeLinecap="round" />
-              <text y="264" textAnchor="middle" className={label(z)}>{i + 1}</text>
+              <text y="264" data-cylinder textAnchor="middle" className={label(z)}>{i + 1}</text>
             </g>
           );
         })}

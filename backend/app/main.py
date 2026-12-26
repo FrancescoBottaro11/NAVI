@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
@@ -49,6 +50,18 @@ async def _local_only(request: Request, call_next):
     origin = request.headers.get("origin")
     if origin and request.method not in ("GET", "HEAD", "OPTIONS") and (urlsplit(origin).hostname or "") not in LOCAL_HOSTS:
         return JSONResponse(status_code=403, content={"error": {"code": "origin", "message": "Requests from another website are not allowed."}})
+    return await call_next(request)
+
+
+# In a read-only demonstration only these requests may be sent: asking, and calculations that change no engine or record
+READONLY_ALLOWED = re.compile(r"^/api/v1/(chats(/[^/]+/(messages(/stream)?|clear))?|vessels/[^/]+/(simulate|optimize))/?$")
+READONLY = "This is a read-only demonstration: you can look and ask, but not change anything."
+
+
+@app.middleware("http")
+async def _read_only(request: Request, call_next):
+    if settings().demo_readonly and request.method not in ("GET", "HEAD", "OPTIONS") and not (request.method == "POST" and READONLY_ALLOWED.match(request.url.path)):
+        return JSONResponse(status_code=403, content={"error": {"code": "read_only", "message": READONLY}})
     return await call_next(request)
 
 

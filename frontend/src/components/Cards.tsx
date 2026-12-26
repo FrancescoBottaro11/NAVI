@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, notify } from "@/lib/api";
 import { day, num, place, signed, usd, vesselType } from "@/lib/format";
@@ -148,11 +149,14 @@ function Comparison({ vessels }: { vessels: Vessel[] }) {
 }
 
 export function TodayList({ today, ask }: { today: Today; ask?: (t: string) => void }) {
+  const router = useRouter();
   if (!today.items.length) return <p className="text-muted">Nothing urgent: all vessels are in order.</p>;
+  const chat = (v: Today["items"][number]) => (v.type === "confirmation" && v.chat_id ? `/?chat=${v.chat_id}` : null);
   return (
     <ul>{today.items.map((v, i) => (
-      <li key={i} className="border-b border-rule last:border-0"><button disabled={!ask || !v.question} onClick={() => v.question && ask?.(v.question)} className="group flex w-full items-baseline justify-between gap-3 py-2.5 text-left">
-        <span className="min-w-0">{v.vessel && <span className="sea-name block text-lg leading-tight group-hover:underline group-disabled:no-underline">{v.vessel}</span>}<span className="text-[0.9375rem] text-muted">{v.text}{v.value ? ` · ${v.value}` : ""}</span></span>
+      <li key={i} className="border-b border-rule last:border-0"><button disabled={!chat(v) && (!ask || !v.question)} onClick={() => { const to = chat(v); if (to) router.push(to); else if (v.question) ask?.(v.question); }} className="group flex w-full items-baseline justify-between gap-3 py-2.5 text-left">
+        <span className="min-w-0">{v.vessel && <span className="sea-name block text-lg leading-tight group-hover:underline group-disabled:no-underline">{v.vessel}</span>}<span className="block text-[0.9375rem] text-muted">{v.text}</span>
+          {!v.usd_day && v.value ? <span className={`mt-0.5 inline-block text-[0.875rem] font-semibold ${v.type === "confirmation" ? "rounded border border-land-border bg-land px-1.5 text-ink" : v.type === "due" ? "text-red-text" : v.type === "data" ? "rounded border border-rule-strong px-1.5 text-ink" : "text-muted"}`}>{v.value}</span> : null}</span>
         {v.usd_day ? <span className={`whitespace-nowrap font-semibold ${v.severity === "high" ? "text-red-text" : ""}`}>{usd(v.usd_day)}</span> : null}</button></li>))}</ul>
   );
 }
@@ -165,7 +169,7 @@ export function ActionCard({ action: a, update }: { action: Action; update: (a: 
     try { update(await api<Action>(`actions/${a.action_id}/${what}`, { method: "POST" })); notify(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
   if (a.status === "pending") return (
-    <div className="rounded-[10px] border border-land-border bg-land p-4">
+    <div data-pending className="rounded-[10px] border border-land-border bg-land p-4">
       <div className="font-narrow text-[0.9375rem] font-medium">Needs your ok</div><div className="text-lg font-semibold leading-snug">{a.label || a.title}</div>
       {a.details.length > 0 && <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1 text-[0.9375rem]">{a.details.map((d, i) => <div key={i} className="contents"><dt className="opacity-80">{d.name}</dt><dd className="font-medium">{d.value}</dd></div>)}</dl>}
       <div className="mt-3 flex gap-2"><button className="btn btn-solid" disabled={busy} onClick={() => send("confirm")}>{busy ? "One moment…" : "Yes, go ahead"}</button><button className="btn btn-outline !border-ink/40 hover:!bg-black/5" disabled={busy} onClick={() => send("reject")}>No</button></div>

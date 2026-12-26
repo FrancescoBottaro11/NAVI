@@ -379,8 +379,9 @@ def replace_shop_test(db: Session, vessel: models.Vessel, content: dict) -> int:
         load = v.pop("load", None) or (v["power_kw"] / engine.mcr_kw if v.get("power_kw") else None)
         if load and load > 1.5:
             load /= 100
-        if load and v.get("sfoc") is None and v.get("fuel_kg_h"):
-            v["sfoc"] = v["fuel_kg_h"] * 1000 / (load * engine.mcr_kw)
+        hourly = v.get("fuel_kg_h") or v.get("consumption")  # both are kg/h
+        if load and v.get("sfoc") is None and hourly:
+            v["sfoc"] = hourly * 1000 / (load * engine.mcr_kw)
         if load and v.get("sfoc"):
             for k in PER_CYLINDER:
                 values = [c[k] for c in x.get("cylinders") or [] if c.get(k) is not None]

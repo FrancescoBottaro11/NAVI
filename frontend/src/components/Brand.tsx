@@ -1,3 +1,7 @@
+"use client";
+
+import { useId } from "react";
+
 export function Logo({ large = false }: { large?: boolean }) {
   const h = large ? 34 : 22;
   return (
@@ -16,9 +20,11 @@ export type MascotState = "ready" | "thinking" | "done" | "alert";
 /** A floating Plimsoll disc: the eyes always stay above the waterline. */
 export function Mascot({ state = "ready", size = 40 }: { state?: MascotState; size?: number }) {
   const eyes = { ready: [20, 28], thinking: [22, 30], done: [20, 28], alert: [20, 28] }[state];
+  // Each mascot needs its own id: a clip path inside a hidden element clips nothing
+  const porthole = useId();
   return (
     <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden className="shrink-0 overflow-visible">
-      <defs><clipPath id="porthole"><circle cx="24" cy="24" r="23" /></clipPath></defs>
+      <defs><clipPath id={porthole}><circle cx="24" cy="24" r="23" /></clipPath></defs>
       <g style={{ animation: `float ${state === "thinking" ? 1.3 : 3.6}s ease-in-out infinite`, transformOrigin: "24px 30px" }}>
         <circle cx="24" cy="23" r="14.5" fill="var(--sheet)" stroke="var(--magenta)" strokeWidth="3.6" />
         <g style={{ animation: "blink 5s infinite", transformOrigin: "24px 20px" }}>
@@ -29,7 +35,7 @@ export function Mascot({ state = "ready", size = 40 }: { state?: MascotState; si
           )}
         </g>
       </g>
-      <g clipPath="url(#porthole)">
+      <g clipPath={`url(#${porthole})`}>
         <g style={{ animation: `wave ${state === "thinking" ? 1.1 : 4}s linear infinite` }}>
           <path d="M-24 28q6 -3 12 0t12 0 12 0 12 0 12 0 12 0 12 0 12 0V50H-24z" fill="var(--water)" opacity="0.92" />
           <path d="M-24 28q6 -3 12 0t12 0 12 0 12 0 12 0 12 0 12 0 12 0" fill="none" stroke="var(--ink)" strokeWidth="2.2" />

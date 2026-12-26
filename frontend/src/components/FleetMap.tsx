@@ -12,7 +12,7 @@ import { useWidth } from "./Charts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const LAND = feature(land as any, (land as any).objects.land) as unknown as FeatureCollection;
-const OCEANS: [string, number, number][] = [["Atlantic Ocean", -38, 26], ["Indian Ocean", 78, -22], ["Pacific Ocean", 150, 21]];
+const OCEANS: [string, number, number][] = [["Atlantic Ocean", -38, 26], ["Indian Ocean", 62, -28], ["Pacific Ocean", 150, 21]];
 
 function position(route: [number, number][], q: number): [number, number] {
   const d = route.slice(1).map((p, i) => geoDistance(route[i], p)); let s = d.reduce((a, b) => a + b, 0) * q;
@@ -40,7 +40,7 @@ export function FleetMap({ vessels }: { vessels: Vessel[] }) {
         <g fill="none" stroke="var(--water)" strokeLinejoin="round"><path d={sea} strokeWidth="26" opacity="0.35" /><path d={sea} strokeWidth="13" opacity="0.6" /><path d={sea} strokeWidth="5" /></g>
         <path d={grid} fill="none" stroke="var(--rule)" strokeWidth="0.7" />
         <path d={sea} fill="var(--land)" stroke="var(--land-border)" strokeWidth="0.9" />
-        {!compact && OCEANS.map(([t, lo, la], i) => { const q = P([lo, la])!; return <text key={i} x={q[0]} y={q[1]} textAnchor="middle" className="sea-name fill-muted text-[17px]" opacity="0.8">{t}</text>; })}
+        {!compact && OCEANS.map(([t, lo, la], i) => { const q = P([lo, la])!; return <text key={i} x={q[0]} y={q[1]} textAnchor="middle" className="ocean sea-name fill-muted text-[17px]" opacity="0.8">{t}</text>; })}
         {routes.map((d, i) => <path key={i} d={d} fill="none" stroke="var(--blue)" strokeWidth={hover === routed[i].id ? 2.2 : 1.3} strokeDasharray={hover === routed[i].id ? undefined : "5 4"} opacity={hover && hover !== routed[i].id ? 0.25 : 0.9} />)}
         {marks.map(({ n, x, y }) => {
           const e = labels.find((q) => q.id === n.id)!, c = n.health === "alarm" ? "var(--red)" : "var(--ink)";

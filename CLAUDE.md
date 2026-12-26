@@ -12,7 +12,7 @@ ruff check --config backend/pyproject.toml backend/app backend/tests scripts
 cd frontend && npx tsc --noEmit && npm run build && npm run e2e
 ```
 
-`BACKEND_ORIGIN` is fixed when the interface is built, not when it starts.
+`BACKEND_ORIGIN` is read when a request is served (`frontend/src/app/api/v1/[...path]/route.ts`), so changing port needs no rebuild.
 
 ## Rules
 

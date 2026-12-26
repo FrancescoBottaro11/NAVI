@@ -29,10 +29,10 @@ export default function OptimizePage() {
 
 function Bench({ id }: { id: string }) {
   const { data: vessel } = useData<VesselDetail>(`vessels/${id}`), { data: history, reload } = useData<Optimization[]>(`optimizations?vessel_id=${id}`);
-  const [load, setLoad] = useState<number | null>(null), [busy, setBusy] = useState<"" | "search" | "apply">(""), [error, setError] = useState<ApiError | null>(null), [confirm, setConfirm] = useState(false), [message, setMessage] = useState<VesselMessage | null>(null);
+  const [load, setLoad] = useState<number | null>(null), [busy, setBusy] = useState<"" | "search" | "apply">(""), [error, setError] = useState<ApiError | null>(null), [confirm, setConfirm] = useState(false), [message, setMessage] = useState<VesselMessage | null>(null), [run, setRun] = useState<string | null>(null);
   if (!vessel || !history) return <Loading />;
-  const o = history[0], c = load ?? Math.round((o?.load ?? vessel.load ?? 0.7) * 100);
-  const search = async () => { setBusy("search"); setError(null); try { await api(`vessels/${id}/optimize`, { body: { load: c / 100 } }); await reload(); } catch (e) { setError(e as ApiError); } finally { setBusy(""); } };
+  const o = history.find((h) => h.id === run) ?? history[0], c = load ?? Math.round((o?.load ?? vessel.load ?? 0.7) * 100);
+  const search = async () => { setBusy("search"); setError(null); try { await api(`vessels/${id}/optimize`, { body: { load: c / 100 } }); await reload(); setRun(null); } catch (e) { setError(e as ApiError); } finally { setBusy(""); } };
   const apply = async () => { setBusy("apply"); setError(null); try { await api(`optimizations/${o.id}/apply`, { method: "POST" }); notify(); } catch (e) { setError(e as ApiError); } finally { setBusy(""); setConfirm(false); } };
   return (
     <>
@@ -43,7 +43,8 @@ function Bench({ id }: { id: string }) {
       </div>
       {!vessel.measurement && <Empty title="A measurement is needed first">Without engine data there is nothing to calculate.</Empty>}
       {error && <div className="mb-6"><ErrorBox error={error} /></div>}
-      {busy === "search" && !o && <Loading text="Trying the settings on the simulated engine…" />}
+      {busy === "search" && !o && <Loading text={vessel.is_demo ? "Running simulated trials…" : "Running safe trial model from vessel measurements…"} />}
+      {history.length > 1 && <label className="mb-4 flex flex-wrap items-center gap-2 text-[0.9375rem]"><span className="font-medium">Run</span><select className="field !w-auto max-w-full" value={o.id} onChange={(e) => setRun(e.target.value)}>{history.map((h) => <option key={h.id} value={h.id}>{day(h.created_at, true)} · {num(h.load * 100)}% load · {STATUS[h.status] ?? h.status}</option>)}</select></label>}
       {!o && !busy && !error && vessel.measurement && <div className="sheet flex flex-wrap items-center gap-5 p-6"><Mascot size={64} /><p className="min-w-60 max-w-[60ch] flex-1">Choose the load the vessel sails at and start the search. It takes less than a second: you will see the engine chart, with the trials made and the recommended point.</p></div>}
       {o && <div className={busy === "search" ? "opacity-50 transition-opacity" : ""}>
         <div className="grid gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">

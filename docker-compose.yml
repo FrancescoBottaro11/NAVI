@@ -1,0 +1,17 @@
+services:
+  navi:
+    build: .
+    # There is no password: by default only this computer can reach it
+    ports:
+      - "127.0.0.1:3100:3100"
+    environment:
+      PROVIDER_MODE: ${PROVIDER_MODE:-local}
+      NAVI_DEMO_READONLY: ${NAVI_DEMO_READONLY:-false}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - navi-data:/app/backend/data
+    restart: unless-stopped
+
+volumes:
+  navi-data:

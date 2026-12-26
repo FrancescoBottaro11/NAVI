@@ -20,6 +20,9 @@ from app.errors import http_error
 from app.physics import simulator
 from app.services import importer, mutations, noon, views
 
+from app.agent import chats
+from app.physics.curves import ShopCurve
+from app.physics import costs
 router = APIRouter()
 
 
@@ -191,6 +194,20 @@ def noon_template():
     return _csv(noon.HEADER + "\n", "navi-noon-template.csv")
 
 
+@router.get("/sample-shop-test.csv")
+def shop_test_sample(vessel_id: str = "tramontana", db: Session = Depends(get_db)):
+    """The new-engine test at three loads, in the measurement format, to try replacing it. Demo vessels only."""
+    v = mutations.vessel_or_404(db, vessel_id)
+    if not v.is_demo:
+        raise http_error(409, "real_vessel", "Sample files are created only for demo vessels.")
+    curve, engine, rows = ShopCurve(v.engine.shop_test), v.engine, []
+    for load in (0.5, 0.75, 1.0):
+        at = curve.all(load)
+        values = {**at, "power_kw": load * engine.mcr_kw, "fuel_kg_h": at["sfoc"] * load * engine.mcr_kw / 1000, "lcv": 42_700, "t_air": 25.0, "t_water": 25.0, "p_ambient": 1000.0}
+        rows.append({"at": clock.now_utc() - timedelta(hours=len(rows)), "load": load, "values": values, "cylinders": [{k: at.get(k) for k in ("pmax", "pcomp", "t_exh")} for _ in range(engine.cylinders)]})
+    return _csv(importer.to_csv(v, rows), f"sample-shop-test-{v.id}.csv")
+
+
 @router.get("/sample-noon.csv")
 def noon_sample(vessel_id: str = "grecale", db: Session = Depends(get_db)):
     return _csv(noon.sample(mutations.vessel_or_404(db, vessel_id)), "noon-sample.csv")
@@ -260,9 +277,13 @@ def change_name(d: UserName, db: Session = Depends(get_db)):
     return {"name": d.name.strip()}
 
 
+class DemoReset(BaseModel):
+    include_chats_and_prices: bool = True
+
+
 @router.post("/demo/reset")
-def reset_demo(db: Session = Depends(get_db)):
-    """Put the eight demo vessels back as on day one. Real vessels are not touched."""
+def reset_demo(d: DemoReset | None = None, db: Session = Depends(get_db)):
+    """Put the eight demo vessels back as on day one. Real vessels and their data are not touched."""
     from app.data import demo
 
     for v in db.query(models.Vessel).filter_by(is_demo=True).all():
@@ -271,7 +292,13 @@ def reset_demo(db: Session = Depends(get_db)):
     names = {v.name.casefold() for v in db.query(models.Vessel).all()}
     if any(x in names for x in demo.NAMES):
         raise http_error(409, "duplicate", "One of your vessels has the same name as a demo vessel: rename it first.")
-    demo.load(db)
+    if (d or DemoReset()).include_chats_and_prices:
+        # Fleet reports mix demo and real vessels and can be written again; prices go back to the published defaults
+        db.query(models.Report).filter(models.Report.vessel_id.is_(None)).delete(synchronize_session=False)
+        db.query(models.Setting).filter(models.Setting.key.in_([*costs.DEFAULTS])).delete(synchronize_session=False)
+        chats.local_user(db)
+        chats.clear(db, models.LOCAL_USER, chats.main_chat(db, models.LOCAL_USER).id)
+    demo.load(db, beside_real=True)
     db.commit()
     return {"vessels": db.query(models.Vessel).count()}
 
