@@ -9,9 +9,11 @@ Funziona tutto sul tuo computer, senza chiavi e senza account. Dentro ci sono gi
 
 Servono [Python](https://www.python.org/downloads/) da 3.11 a 3.14 e [Node.js](https://nodejs.org/) 20.9 o più recente.
 
-**Windows:** doppio clic su `avvia.cmd`.
+**Windows:** doppio clic su `avvia.cmd`. Se Python o Node.js mancano, si offre di installarli.
 
-**macOS e Linux:**
+**macOS:** doppio clic su `avvia.command`.
+
+**Linux:**
 
 ```bash
 ./avvia.sh
