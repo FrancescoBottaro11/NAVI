@@ -1,13 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import "@fontsource/barlow/400.css";
-import "@fontsource/barlow/500.css";
-import "@fontsource/barlow/600.css";
-import "@fontsource/barlow/700.css";
-import "@fontsource/barlow-semi-condensed/400.css";
-import "@fontsource/barlow-semi-condensed/500.css";
-import "@fontsource/barlow-semi-condensed/600.css";
-import "@fontsource/old-standard-tt/400-italic.css";
+import "@fontsource-variable/archivo/wdth.css";
 import "./globals.css";
 import { Shell } from "@/components/Shell";
 

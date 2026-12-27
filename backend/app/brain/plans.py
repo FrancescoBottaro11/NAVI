@@ -71,7 +71,8 @@ def usd(v: float) -> str:
     if a >= 1_000_000:
         return f"${n(v / 1e6, 1 if a < 10e6 else 0)} million"
     step = 1000 if a >= 20_000 else 100 if a >= 5000 else 10 if a >= 100 else 1
-    return f"${n(round(v / step) * step)}"
+    r = int(a / step + 0.5) * step  # half up, like the interface
+    return f"${n(-r if v < 0 else r)}"
 
 
 def low(name: str) -> str:
@@ -84,7 +85,8 @@ def listing(items: list[str]) -> str:
 
 
 def sure(f: float) -> str:
-    return "almost certainly" if f >= 0.9 else "very likely" if f >= 0.75 else "probably"
+    # The score says how well the readings match, not that the fault is certain
+    return "most likely" if f >= 0.75 else "possibly"
 
 
 def no(r: dict) -> bool:
@@ -160,7 +162,7 @@ def p_vessel(c: Ctx, i: Intent):
     if not r["problems"]:
         text = f"**{name}** is in good order: it burns {n(r['sfoc'], 1)} g/kWh, the new engine burned {n(r['sfoc_expected'], 1)}."
         if r["savings"]["items"]:
-            text += f" The saving already verified is worth {usd(r['savings']['usd_day'])} a day."
+            text += saved(r["savings"])
         return Answer(text + " We can try to make it burn even less: shall I look for better settings?", [f"Optimize {name}", f"Trend of {name}"], offer=offer("optimize", **target))
     text = (f"**{name}** wastes about **{usd(r['waste']['usd_day'])} a day** ({n(r['waste']['t_day'], 1)} tonnes). " +
             ("The problem is: " if len(r["problems"]) == 1 else "The problems are: ") + listing([low(p["name"]) for p in r["problems"]]) + ".")
@@ -403,6 +405,14 @@ def p_compare(c: Ctx, i: Intent):
                   [f"Why is {a['name']} burning so much?", f"Optimize {a['name']}"], offer=offer("diagnosis", vessel=a["id"], vessel_name=a["name"]))
 
 
+def saved(s: dict) -> str:
+    """The savings in words: verified and provisional are never added together."""
+    provisional = s["provisional_usd_day"]
+    verified = s["usd_day"] - provisional
+    text = f" The savings already verified are worth {usd(verified)} a day." if verified else " There are no verified savings yet."
+    return text + (f" Another {usd(provisional)} a day is provisional: a second measurement must confirm it." if provisional else "")
+
+
 def p_savings(c: Ctx, i: Intent):
     t = normalize(i.text)
     pct = re.search(r"(\d+(?:\.\d+)?)\s*(?:%|percent|per cent)", t)
@@ -413,7 +423,7 @@ def p_savings(c: Ctx, i: Intent):
         text = f"Today the fleet wastes about **{usd(r['waste']['usd_day'])} a day**, {usd(r['waste']['usd_year'])} a year."
         if pct:
             text = f"{pct[1]}% of the whole fleet's fuel is worth about **{usd(r['one_percent_year'] * float(pct[1]))} a year**, on a fuel bill of {usd(r['fuel_bill_year'])}."
-        text += f" The savings already verified are worth {usd(x['usd_day'])} a day and have earned {usd(x['usd_so_far'])} so far." if x["items"] else " There are no verified savings yet."
+        text += saved(x) + (f" Together they have earned {usd(x['usd_so_far'])} so far." if x["usd_so_far"] else "")
         return Answer(text, ["Which vessel wastes most?", "Create the fleet report"], offer=offer("fleet"))
     r = yield Call("calculate_savings", {**c.arg, **({"percent": float(pct[1])} if pct else {}), **({"g_kwh": float(g[1])} if g else {}), "show": True})
     if no(r):
@@ -429,7 +439,7 @@ def p_savings(c: Ctx, i: Intent):
     if r["waste_hull"]["usd_day"] and r["waste_engine"]["usd_day"]:
         text += f" Of this, {usd(r['waste_engine']['usd_day'])} comes from the engine and {usd(r['waste_hull']['usd_day'])} from the hull."
     if r["savings"]["items"]:
-        text += f" The saving already verified is worth {usd(r['savings']['usd_day'])} a day."
+        text += saved(r["savings"])
     return Answer(text, [f"Why is {name} burning so much?", f"Optimize {name}", "And the whole fleet?"], offer=offer("optimize", vessel=r["vessel_id"], vessel_name=name))
 
 

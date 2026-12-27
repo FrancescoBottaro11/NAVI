@@ -1,152 +1,201 @@
 @import "tailwindcss";
 
+/* "Load line": the look of a ship's side and of her engine control room. The decisions are in docs/DESIGN.md.
+   Each colour has one meaning: magenta is NAVI speaking, amber waits for a person, red is waste or a fault, green is a verified gain. */
 :root {
   color-scheme: light;
-  --paper: #fbfaf5;
-  --sheet: #fffefb;
-  --water: #cfe5f0;
-  --water-light: #e8f2f6;
-  --land: #f3e4b5;
-  --land-border: #c9ab58;
-  --ink: #14212b;
-  --muted: #56646e;
-  --rule: #dcdbd2;
-  --rule-strong: #b9bdbd;
-  --magenta: #9c1f78;
-  --magenta-text: #8f1a6d;
-  --magenta-tint: #f8e9f3;
+  --paper: #eef2f2;
+  --sheet: #ffffff;
+  --wash: #f4f7f7;
+  --tint: #dbe9ed;
+  --ink: #0f2329;
+  --muted: #51656b;
+  --rule: #d8e0e1;
+  --rule-strong: #a7b7ba;
+  --hull: #0f3640;
+  --hull-raised: #1b4a56;
+  --hull-line: #2a5a66;
+  --on-hull: #f1f7f7;
+  --on-hull-muted: #a9c3c8;
+  --hull-magenta: #f08fce;
+  --magenta: #8c1466;
+  --magenta-text: #8c1466;
+  --magenta-tint: #f7e8f1;
   --on-magenta: #ffffff;
-  --blue: #2a86b5;
-  --red: #d9532c;
-  --red-text: #b13a17;
-  --red-tint: #fbe7df;
-  --green: #17734a;
-  --green-text: #146341;
-  --green-tint: #e0f0e6;
-  --lift: 0 1px 2px rgb(20 33 43 / 0.05), 0 8px 24px -12px rgb(20 33 43 / 0.18);
+  --data: #0e8cb8;
+  --amber: #b7791f;
+  --amber-text: #7a4b05;
+  --amber-tint: #fdf1d3;
+  --amber-line: #dcae52;
+  --red: #cf4520;
+  --red-text: #b03413;
+  --red-tint: #fbe8e1;
+  --green: #1c7a50;
+  --green-text: #14653f;
+  --green-tint: #e0f1e8;
+  --landmass: #cfdadb;
+  --landmass-line: #a7b7ba;
+  --forbidden: #dfe4e4;
+  --forbidden-line: #87989c;
+  --lift: 0 2px 4px rgb(15 35 41 / 0.06), 0 16px 40px -12px rgb(15 35 41 / 0.28);
 }
 [data-theme="night"] {
   color-scheme: dark;
-  --paper: #0c141a;
-  --sheet: #121d25;
-  --water: #1b3a4c;
-  --water-light: #14262f;
-  --land: #453a1c;
-  --land-border: #8f7a3a;
-  --ink: #e4e9e6;
-  --muted: #98a7ae;
-  --rule: #24323b;
-  --rule-strong: #43535d;
-  --magenta: #c03f92;
-  --magenta-text: #f09fd3;
-  --magenta-tint: #32182a;
-  --on-magenta: #ffffff;
-  --blue: #4ba6d6;
-  --red: #ec7347;
-  --red-text: #ff9d79;
-  --red-tint: #3a1f17;
-  --green: #3aa574;
-  --green-text: #7fd3a6;
-  --green-tint: #143025;
-  --lift: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 28px -14px rgb(0 0 0 / 0.7);
+  --paper: #0a181c;
+  --sheet: #10242a;
+  --wash: #152c33;
+  --tint: #1c3f4a;
+  --ink: #e6eff0;
+  --muted: #9ab1b6;
+  --rule: #213c44;
+  --rule-strong: #44626b;
+  --hull: #071215;
+  --hull-raised: #17333b;
+  --hull-line: #1b333a;
+  --on-hull: #e6eff0;
+  --on-hull-muted: #94abb0;
+  --hull-magenta: #ec86c8;
+  --magenta: #ec86c8;
+  --magenta-text: #f3a3d6;
+  --magenta-tint: #35182b;
+  --on-magenta: #2b0a1f;
+  --data: #2a86b8;
+  --amber: #e0a63e;
+  --amber-text: #f3cc80;
+  --amber-tint: #33270f;
+  --amber-line: #80622a;
+  --red: #e0602f;
+  --red-text: #ff9f7c;
+  --red-tint: #3a1d14;
+  --green: #3da777;
+  --green-text: #82d6ab;
+  --green-tint: #12321f;
+  --landmass: #234049;
+  --landmass-line: #3b5a63;
+  --forbidden: #1c2f35;
+  --forbidden-line: #66828a;
+  --lift: 0 2px 4px rgb(0 0 0 / 0.4), 0 18px 44px -12px rgb(0 0 0 / 0.75);
 }
 
 @theme inline {
   --color-paper: var(--paper);
   --color-sheet: var(--sheet);
-  --color-water: var(--water);
-  --color-water-light: var(--water-light);
-  --color-land: var(--land);
-  --color-land-border: var(--land-border);
+  --color-wash: var(--wash);
+  --color-tint: var(--tint);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-rule: var(--rule);
   --color-rule-strong: var(--rule-strong);
+  --color-hull: var(--hull);
+  --color-hull-raised: var(--hull-raised);
+  --color-hull-line: var(--hull-line);
+  --color-on-hull: var(--on-hull);
+  --color-on-hull-muted: var(--on-hull-muted);
   --color-magenta: var(--magenta);
   --color-magenta-text: var(--magenta-text);
   --color-magenta-tint: var(--magenta-tint);
-  --color-blue: var(--blue);
+  --color-on-magenta: var(--on-magenta);
+  --color-data: var(--data);
+  --color-amber: var(--amber);
+  --color-amber-text: var(--amber-text);
+  --color-amber-tint: var(--amber-tint);
+  --color-amber-line: var(--amber-line);
   --color-red: var(--red);
   --color-red-text: var(--red-text);
   --color-red-tint: var(--red-tint);
   --color-green: var(--green);
   --color-green-text: var(--green-text);
   --color-green-tint: var(--green-tint);
-  --font-sans: "Barlow", ui-sans-serif, system-ui, sans-serif;
-  --font-narrow: "Barlow Semi Condensed", "Barlow", ui-sans-serif, sans-serif;
-  --font-sea: "Old Standard TT", "Times New Roman", serif;
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
   html { font-size: 16px; -webkit-text-size-adjust: 100%; }
-  body { background: var(--paper); color: var(--ink); font-family: var(--font-sans); line-height: 1.5; -webkit-font-smoothing: antialiased; }
-  button { cursor: pointer; }
+  body { background: var(--paper); color: var(--ink); font-family: var(--font-sans); font-size: 0.9375rem; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  button, summary { cursor: pointer; }
   button:disabled { cursor: default; }
   h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
   :focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; border-radius: 4px; }
-  ::selection { background: var(--water); }
+  .on-hull :focus-visible { outline-color: var(--hull-magenta); }
+  ::selection { background: var(--tint); }
   * { scrollbar-width: thin; scrollbar-color: var(--rule-strong) transparent; }
+  input[type="checkbox"] { accent-color: var(--ink); width: 1rem; height: 1rem; flex: none; }
 }
 
 @layer components {
-  /* Names of vessels and seas: serif italic, as on charts */
-  .sea-name { font-family: var(--font-sea); font-style: italic; letter-spacing: 0.005em; }
-  .field-label { font-family: var(--font-narrow); font-size: 0.875rem; color: var(--muted); }
-  .sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-height: 2.5rem; padding: 0.4rem 0.95rem; border-radius: 8px; font-weight: 600; font-size: 0.9375rem; line-height: 1.2; border: 1px solid transparent; transition: background 0.15s, border-color 0.15s, transform 0.1s; white-space: nowrap; }
-  .btn:active:not(:disabled) { transform: translateY(1px); }
+  /* One typeface, three widths: wide for the names painted on the bow, narrow for figures and labels, normal for reading. */
+  .ship-name { font-stretch: 122%; font-weight: 650; text-transform: uppercase; letter-spacing: 0.015em; overflow-wrap: break-word; }
+  .narrow { font-stretch: 86%; }
+  .figure { font-stretch: 80%; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.005em; }
+  .field-label { font-stretch: 90%; font-size: 0.8125rem; line-height: 1.35; color: var(--muted); }
+  .chart-text { font-stretch: 86%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+  .sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; }
+  .notice { border: 1px solid var(--amber-line); background: var(--amber-tint); border-radius: 6px; padding: 0.6rem 0.85rem; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-height: 2.5rem; padding: 0.4rem 0.95rem; border-radius: 6px; font-weight: 600; font-size: 0.9375rem; line-height: 1.2; border: 1px solid transparent; transition: background 0.15s, border-color 0.15s, color 0.15s; white-space: nowrap; }
   .btn:disabled { opacity: 0.5; }
+  .btn-sm { min-height: 2.125rem; padding: 0.3rem 0.7rem; font-size: 0.875rem; }
+  .btn-icon { padding-inline: 0; min-width: 2.5rem; }
   .btn-solid { background: var(--ink); color: var(--paper); }
-  .btn-solid:hover:not(:disabled) { background: color-mix(in oklab, var(--ink) 86%, var(--paper)); }
+  .btn-solid:hover:not(:disabled) { background: color-mix(in oklab, var(--ink) 84%, var(--paper)); }
   .btn-navi { background: var(--magenta); color: var(--on-magenta); }
-  .btn-navi:hover:not(:disabled) { background: color-mix(in oklab, var(--magenta) 88%, black); }
-  .btn-outline { border-color: var(--rule-strong); background: transparent; }
-  .btn-outline:hover:not(:disabled) { background: var(--water-light); }
-  .btn-quiet { padding-inline: 0.6rem; color: var(--muted); }
-  .btn-quiet:hover:not(:disabled) { background: var(--water-light); color: var(--ink); }
-  .chip { border: 1px solid color-mix(in oklab, var(--magenta) 45%, transparent); color: var(--magenta-text); border-radius: 999px; padding: 0.4rem 0.9rem; font-size: 0.9375rem; line-height: 1.25; text-align: left; transition: background 0.15s; }
-  .chip:hover:not(:disabled) { background: var(--magenta-tint); }
+  .btn-navi:hover:not(:disabled) { background: color-mix(in oklab, var(--magenta) 88%, var(--ink)); }
+  .btn-outline { border-color: var(--rule-strong); background: var(--sheet); }
+  .btn-outline:hover:not(:disabled) { border-color: var(--muted); background: var(--wash); }
+  .btn-quiet { padding-inline: 0.65rem; color: var(--muted); }
+  .btn-quiet:hover:not(:disabled) { background: var(--tint); color: var(--ink); }
+  .btn-danger { background: var(--red-text); color: var(--sheet); }
+  .btn-danger:hover:not(:disabled) { background: color-mix(in oklab, var(--red-text) 88%, var(--ink)); }
+  .chip { border: 1px solid color-mix(in oklab, var(--magenta) 38%, transparent); background: var(--sheet); color: var(--magenta-text); border-radius: 6px; padding: 0.45rem 0.8rem; font-weight: 500; font-size: 0.9375rem; line-height: 1.25; text-align: left; transition: background 0.15s, border-color 0.15s; }
+  .chip:hover:not(:disabled) { background: var(--magenta-tint); border-color: var(--magenta); }
   .chip:disabled { opacity: 0.5; }
-  .field { width: 100%; min-height: 2.5rem; padding: 0.4rem 0.7rem; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--sheet); color: var(--ink); font-size: 1rem; }
-  .field:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
-  .badge { display: inline-flex; align-items: center; gap: 0.35rem; font-family: var(--font-narrow); font-weight: 600; font-size: 0.875rem; white-space: nowrap; }
+  @media (pointer: coarse) { .btn, .chip { min-height: 2.75rem; } .btn-icon { min-width: 2.75rem; } }
+
+  .field { width: 100%; min-height: 2.5rem; padding: 0.4rem 0.7rem; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--sheet); color: var(--ink); font-size: 1rem; }
+  .field::placeholder { color: var(--muted); opacity: 0.8; }
+  .field:focus { outline: 2px solid var(--data); outline-offset: -1px; }
+  .badge { display: inline-flex; align-items: center; gap: 0.35rem; font-stretch: 90%; font-weight: 600; font-size: 0.8125rem; line-height: 1.3; white-space: nowrap; }
   .link { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
   .link:hover { text-decoration-color: currentColor; }
+
   .data-table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
-  .data-table th { font-family: var(--font-narrow); font-weight: 500; font-size: 0.875rem; color: var(--muted); text-align: left; padding: 0.45rem 0.75rem; border-bottom: 1px solid var(--rule-strong); white-space: nowrap; }
-  .data-table td { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--rule); vertical-align: middle; }
-  .data-table tr:last-child td { border-bottom: 0; }
-  .data-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  /* The graduated frame of nautical charts: alternating solid and empty strokes */
-  .chart-frame { position: relative; padding: 9px; background: var(--sheet); border: 1px solid var(--ink); border-radius: 2px; }
-  .chart-frame::before { content: ""; position: absolute; inset: 2px; pointer-events: none; border: 4px solid transparent;
-    background:
-      repeating-linear-gradient(90deg, var(--ink) 0 28px, transparent 28px 56px) top / 100% 4px no-repeat,
-      repeating-linear-gradient(90deg, transparent 0 28px, var(--ink) 28px 56px) bottom / 100% 4px no-repeat,
-      repeating-linear-gradient(0deg, var(--ink) 0 28px, transparent 28px 56px) left / 4px 100% no-repeat,
-      repeating-linear-gradient(0deg, transparent 0 28px, var(--ink) 28px 56px) right / 4px 100% no-repeat;
-    background-origin: border-box; opacity: 0.85; }
-  .chart-frame > * { position: relative; }
+  .data-table th { font-stretch: 90%; font-weight: 500; font-size: 0.8125rem; color: var(--muted); text-align: left; padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--rule-strong); white-space: nowrap; vertical-align: bottom; }
+  .data-table td { padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+  .data-table tbody tr:last-child td { border-bottom: 0; }
+  .data-table .num { text-align: right; font-variant-numeric: tabular-nums; font-stretch: 90%; white-space: nowrap; }
+  .data-table th:first-child, .data-table td:first-child { padding-left: 1rem; }
+  .data-table th:last-child, .data-table td:last-child { padding-right: 1rem; }
+  @media (max-width: 639px) { .data-table th, .data-table td { padding-inline: 0.45rem; } }
+  /* Inside a sheet that already has its own padding */
+  .data-table.flush th:first-child, .data-table.flush td:first-child { padding-left: 0; }
+  .data-table.flush th:last-child, .data-table.flush td:last-child { padding-right: 0; }
+
   .slider { appearance: none; width: 100%; height: 1.75rem; background: transparent; cursor: pointer; }
   .slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--rule-strong); }
   .slider::-moz-range-track { height: 4px; border-radius: 2px; background: var(--rule-strong); }
-  .slider::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: var(--sheet); border: 3px solid var(--ink); }
-  .slider::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--sheet); border: 3px solid var(--ink); }
+  .slider::-webkit-slider-thumb { appearance: none; width: 14px; height: 24px; margin-top: -10px; border-radius: 4px; background: var(--ink); border: 2px solid var(--sheet); box-shadow: 0 0 0 1px var(--ink); }
+  .slider::-moz-range-thumb { width: 10px; height: 20px; border-radius: 4px; background: var(--ink); border: 2px solid var(--sheet); box-shadow: 0 0 0 1px var(--ink); }
+
+  /* The disclosure arrow of every <details>, drawn once */
+  summary.toggle { display: flex; width: fit-content; align-items: center; gap: 0.4rem; list-style: none; }
+  summary.toggle::-webkit-details-marker { display: none; }
+  summary.toggle::before { content: ""; width: 0.4rem; height: 0.4rem; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(-45deg); transition: transform 0.15s; margin: 0 0.15rem; }
+  details[open] > summary.toggle::before { transform: rotate(45deg) translate(-1px, -1px); }
 }
 
 .screen-h { height: 100dvh; }
-@keyframes float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(1.6px) rotate(2deg); } }
-@keyframes wave { to { transform: translateX(-24px); } }
-@keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
+@keyframes roll { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
 @keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
 @keyframes track { from { stroke-dashoffset: var(--length); } to { stroke-dashoffset: 0; } }
 @keyframes land-in { from { opacity: 0; transform: scale(0.4); } }
-.arrive { animation: arrive 0.28s ease-out; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.arrive { animation: arrive 0.24s ease-out; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 @media print {
   .no-print { display: none !important; }
   body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .screen-h { height: auto; }
   .scroll-area { overflow: visible !important; height: auto !important; }
-  .sheet, .chart-frame { break-inside: avoid; }
+  .sheet { break-inside: avoid; }
 }

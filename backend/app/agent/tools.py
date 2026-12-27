@@ -264,7 +264,7 @@ def _compare(c, a):
     return {"vessels": r}
 
 
-@tool("calculate_savings", "How much can be saved: current waste, the account of savings already verified and, if grams are given, what they are worth in money.", _p(vessel=VESSEL, whole_fleet={"type": "boolean"}, g_kwh={"type": "number"}, percent={"type": "number"}, show=SHOW))
+@tool("calculate_savings", "How much can be saved: current waste, the account of savings, verified and provisional (never call a provisional one verified) and, if grams are given, what they are worth in money.", _p(vessel=VESSEL, whole_fleet={"type": "boolean"}, g_kwh={"type": "number"}, percent={"type": "number"}, show=SHOW))
 def _savings(c, a):
     from app.physics import costs
 
@@ -273,7 +273,7 @@ def _savings(c, a):
         t = f["totals"]
         r = views.savings(c.db)
         c.show("savings", r, a)
-        c.source("Verified savings", "/fleet")
+        c.source("Savings after the jobs", "/fleet")
         fuel_year = sum(v["fuel_t_day"] * c.db.get(models.Vessel, v["id"]).sea_days_per_year * v["cost_per_tonne"] for v in f["vessels"])
         return {"fleet": True, "waste": t["waste"], "savings": r, "fuel_bill_year": round(fuel_year), "one_percent_year": round(fuel_year / 100)}
     vessel = vessel_of(c, a)

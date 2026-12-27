@@ -23,15 +23,15 @@ export function DemoTour({ ask }: { ask: (t: string) => void }) {
   if (!shown || !data?.vessels.some((v) => v.is_demo)) return null;
   const s = STEPS[i], close = () => { try { localStorage.setItem(TOUR_KEY, "1"); } catch {} setShown(false); };
   return (
-    <section aria-label="Guided tour" className="no-print shrink-0 border-b border-rule bg-water-light px-3 py-2">
-      <div className="mx-auto flex max-w-[46rem] flex-wrap items-center gap-x-3 gap-y-1.5">
-        <p className="min-w-52 flex-1 text-[0.9375rem]"><b>Tour {i + 1} of {STEPS.length}: {s.title}.</b> <span className="text-muted">{s.text}</span></p>
-        {s.prompt ? <button className="chip" onClick={() => ask(s.prompt!)}>{s.prompt}</button> : <Link className="chip" href="/data">Open Data</Link>}
-        <span className="flex items-center">
-          <button className="btn btn-quiet !min-h-9 !px-2" disabled={i === 0} onClick={() => setI(i - 1)}>Back</button>
-          <button className="btn btn-quiet !min-h-9 !px-2" disabled={i === STEPS.length - 1} onClick={() => setI(i + 1)}>Next</button>
-          <button className="btn btn-quiet !min-h-9 !px-2" aria-label="Close the tour" onClick={close}><Icon name="close" size={18} /></button>
-        </span>
+    <section aria-label="Guided tour" className="no-print shrink-0 border-b border-rule bg-tint px-4 py-2.5 sm:px-6">
+      <div className="mx-auto flex max-w-[46rem] flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="min-w-52 flex-1 basis-64"><p className="flex items-center gap-2.5 text-[0.8125rem] text-muted"><span>Tour {i + 1} of {STEPS.length}</span><span aria-hidden="true" className="flex gap-1">{STEPS.map((x, k) => <span key={x.title} className={`h-[3px] w-4 ${k <= i ? "bg-ink" : "bg-rule-strong"}`} />)}</span></p>
+          <p className="leading-snug"><b className="font-semibold">{s.title}.</b> {s.text}</p></div>
+        <div className="flex flex-wrap items-center gap-1">{s.prompt ? <button className="chip mr-1" onClick={() => ask(s.prompt!)}>{s.prompt}</button> : <Link className="chip mr-1" href="/data">Open Data</Link>}
+          <button className="btn btn-quiet btn-sm" disabled={i === 0} onClick={() => setI(i - 1)}>Back</button>
+          <button className="btn btn-quiet btn-sm" disabled={i === STEPS.length - 1} onClick={() => setI(i + 1)}>Next</button>
+          <button className="btn btn-quiet btn-sm btn-icon" aria-label="Close the tour" onClick={close}><Icon name="close" size={18} /></button>
+        </div>
       </div>
     </section>
   );

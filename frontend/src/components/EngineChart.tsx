@@ -7,7 +7,7 @@ import type { Chart, Optimization } from "@/lib/types";
 import { Tooltip, decimalsOf, ticks, useWidth } from "./Charts";
 import { Choices } from "./Primitives";
 
-/* The engine chart. Consumption is drawn like a seabed: the bluer the water, the less fuel is burned. Areas beyond the limits are land. */
+/* The engine chart. Consumption is drawn like a depth chart: the deeper the blue, the less fuel is burned. Hatched areas are beyond the engine limits. */
 const DEPTHS = 7;
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -78,7 +78,7 @@ function Chart2D({ o, c, maxHeight }: { o: Optimization; c: Chart; maxHeight: nu
   const chance = (p: number) => (p < 0.01 ? "under 1%" : p > 0.99 ? "over 99%" : `${num(p * 100)}%`);
   // Labels are placed one by one where they cover nothing already there; the others stay readable by pointing or with the keyboard
   const middle = forbidden(c.confidence as number[][], (i) => X(c.x[i]), (j) => Y(c.y![j]));
-  const limit = middle && { x: Math.min(Math.max(middle.x, m.s + 60), w - m.d - 60), y: Math.min(Math.max(middle.y, m.a + 20), height - m.b - 10) };
+  const limit = middle && { x: Math.min(Math.max(middle.x, m.s + 45), w - m.d - 40), y: Math.min(Math.max(middle.y, m.a + 20), height - m.b - 10) };
   const taken: Box[] = [];
   if (o.changes) taken.push({ x: px - 15, y: py - 15, w: 30, h: 30 });
   if (start) taken.push({ x: start.px - 8, y: start.py - 8, w: 16, h: 16 });
@@ -93,24 +93,25 @@ function Chart2D({ o, c, maxHeight }: { o: Optimization; c: Chart; maxHeight: nu
   });
   return (
     <figure>
-      {sigma && <div className="mb-2"><Choices label="Chart layer" items={[{ id: "sfoc", name: "SFOC contours" }, { id: "uncertainty", name: "Uncertainty map" }]} value={view} onChange={setView} /></div>}
-      <div className="chart-frame">
+      {sigma && <div className="mb-3"><Choices label="Chart layer" items={[{ id: "sfoc", name: "Consumption" }, { id: "uncertainty", name: "Uncertainty map" }]} value={view} onChange={setView} /></div>}
+      <div>
         <div ref={ref} className="relative" onPointerLeave={() => setHover(null)}>
           <svg width="100%" height={height} viewBox={`0 0 ${w} ${height}`} role="img" tabIndex={0} aria-label={`Engine chart of ${o.vessel}: consumption against ${lx.name.toLowerCase()} and ${ly.name.toLowerCase()}. Use the arrow keys to read the trials.`} className="engine-chart block"
             onKeyDown={(e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); setStep((k) => (k === null ? 0 : Math.min(points.length - 1, Math.max(0, k + (e.key === "ArrowLeft" ? -1 : 1))))); } }} onBlur={() => setStep(null)}
             onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(), qx = ((e.clientX - r.left) / r.width) * w, qy = ((e.clientY - r.top) / r.height) * height; setHover(qx < m.s || qx > w - m.d || qy < m.a || qy > height - m.b ? null : { x: x0 + ((qx - m.s) / W) * (x1 - x0), y: y0 + (1 - (qy - m.a) / H) * (y1 - y0), px: qx }); }}>
             <defs>
               <clipPath id={`field-${o.id}`}><rect x={m.s} y={m.a} width={W} height={H} /></clipPath>
-              <pattern id={`dots-${o.id}`} width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="0.9" fill="var(--land-border)" /><circle cx="6.5" cy="6.5" r="0.9" fill="var(--land-border)" /></pattern>
+              <pattern id={`dots-${o.id}`} width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="0.8" fill="var(--forbidden-line)" /><circle cx="6.5" cy="6.5" r="0.8" fill="var(--forbidden-line)" /></pattern>
+              <pattern id={`hatch-${o.id}`} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0v7" stroke="var(--forbidden-line)" strokeWidth="1.1" opacity="0.55" /></pattern>
             </defs>
             <g clipPath={`url(#field-${o.id})`}>
               <rect x={m.s} y={m.a} width={W} height={H} fill="var(--sheet)" />
-              {view === "sfoc" ? bands.map((d, i) => <path key={i} d={d} fill="var(--blue)" fillOpacity={0.115} stroke="var(--blue)" strokeOpacity={0.45} strokeWidth="0.8" />) : spread.map((d, i) => <path key={i} d={d} fill="var(--muted)" fillOpacity={0.14} stroke="var(--muted)" strokeOpacity={0.5} strokeWidth="0.8" />)}
-              <path d={shoal} fill="var(--land)" fillOpacity="0.45" /><path d={shoal} fill={`url(#dots-${o.id})`} opacity="0.7" />
-              <path d={land} fill="var(--land)" stroke="var(--land-border)" strokeWidth="1.5" />
-              {limitShown && <text x={limitShown.x} y={limitShown.y} textAnchor="middle" className="beyond-label sea-name fill-ink text-[17px]" opacity="0.75">beyond limits</text>}
+              {view === "sfoc" ? bands.map((d, i) => <path key={i} d={d} fill="var(--data)" fillOpacity={0.115} stroke="var(--data)" strokeOpacity={0.45} strokeWidth="0.8" />) : spread.map((d, i) => <path key={i} d={d} fill="var(--muted)" fillOpacity={0.14} stroke="var(--muted)" strokeOpacity={0.5} strokeWidth="0.8" />)}
+              <path d={shoal} fill={`url(#dots-${o.id})`} opacity="0.8" />
+              <path d={land} fill="var(--forbidden)" /><path d={land} fill={`url(#hatch-${o.id})`} stroke="var(--ink)" strokeWidth="1.8" />
+              {limitShown && <text x={limitShown.x} y={limitShown.y} textAnchor="middle" className="beyond-label chart-text fill-ink font-semibold" stroke="var(--forbidden)" strokeWidth="5" paintOrder="stroke">beyond limits</text>}
               <path d={track} fill="none" stroke="var(--magenta)" strokeWidth="1.6" strokeDasharray={length} style={{ ["--length" as string]: length, animation: "track 1.8s ease-out both" }} opacity="0.75" />
-              {labels.map((p) => { const [a, b] = num(p.sfoc, 1).split("."); return <text key={p.i} x={p.lx} y={p.ly} textAnchor="middle" className="trial-label sea-name fill-ink text-[14px]" stroke="var(--sheet)" strokeWidth="3" paintOrder="stroke" strokeOpacity="0.6">{a}<tspan className="text-[10px]">.{b}</tspan></text>; })}
+              {labels.map((p) => <text key={p.i} x={p.lx} y={p.ly} textAnchor="middle" className="trial-label chart-text fill-ink" stroke="var(--sheet)" strokeWidth="3" paintOrder="stroke" strokeOpacity="0.75">{num(p.sfoc, 1)}</text>)}
             </g>
             {points.map((p) => <circle key={p.i} cx={p.px} cy={p.py} r="3.2" fill={p.ok ? "var(--magenta)" : "var(--sheet)"} stroke="var(--magenta)" strokeWidth="1.4" />)}
             {start && <circle cx={start.px} cy={start.py} r="7" fill="none" stroke="var(--ink)" strokeWidth="1.8" />}
@@ -120,13 +121,13 @@ function Chart2D({ o, c, maxHeight }: { o: Optimization; c: Chart; maxHeight: nu
               <path d={`M${px} ${py - 6}v12M${px - 6} ${py + 1}a6 6 0 0 0 12 0M${px - 3} ${py - 3}h6`} stroke="var(--on-magenta)" strokeWidth="1.7" fill="none" strokeLinecap="round" />
             </g>}
             <rect x={m.s} y={m.a} width={W} height={H} fill="none" stroke="var(--ink)" />
-            {ticks(x0, x1, w < 460 ? 4 : 7).map((t) => <g key={t}><path d={`M${X(t)} ${height - m.b}v5`} stroke="var(--ink)" /><text x={X(t)} y={height - m.b + 17} textAnchor="middle" className="fill-muted font-narrow text-[13px]">{signed(t)}</text></g>)}
-            {ticks(y0, y1, 5).map((t) => <g key={t}><path d={`M${m.s} ${Y(t)}h-5`} stroke="var(--ink)" /><text x={m.s - 8} y={Y(t) + 4} textAnchor="end" className="fill-muted font-narrow text-[13px]">{signed(t, decimalsOf(ticks(y0, y1, 5)))}</text></g>)}
-            <text x={m.s + W / 2} y={height - 5} textAnchor="middle" className="fill-ink font-narrow text-[13px] font-medium">{lx.name} ({lx.unit})</text>
-            <text transform={`translate(11 ${m.a + H / 2}) rotate(-90)`} textAnchor="middle" className="fill-ink font-narrow text-[13px] font-medium">{ly.name}{ly.unit ? ` (${ly.unit})` : ""}</text>
+            {ticks(x0, x1, w < 460 ? 4 : 7).map((t) => <g key={t}><path d={`M${X(t)} ${height - m.b}v5`} stroke="var(--ink)" /><text x={X(t)} y={height - m.b + 17} textAnchor="middle" className="fill-muted chart-text">{signed(t)}</text></g>)}
+            {ticks(y0, y1, 5).map((t) => <g key={t}><path d={`M${m.s} ${Y(t)}h-5`} stroke="var(--ink)" /><text x={m.s - 8} y={Y(t) + 4} textAnchor="end" className="fill-muted chart-text">{signed(t, decimalsOf(ticks(y0, y1, 5)))}</text></g>)}
+            <text x={m.s + W / 2} y={height - 5} textAnchor="middle" className="fill-ink chart-text font-medium">{lx.name} ({lx.unit})</text>
+            <text transform={`translate(11 ${m.a + H / 2}) rotate(-90)`} textAnchor="middle" className="fill-ink chart-text font-medium">{ly.name}{ly.unit ? ` (${ly.unit})` : ""}</text>
           </svg>
           <span className="sr-only" aria-live="polite">{inspected ? `Trial ${inspected.i || "now"}: ${num(inspected.sfoc, 2)} grams per kilowatt hour, limits ${inspected.ok ? "respected" : "exceeded"}` : ""}</span>
-          {at && v?.g !== undefined && <Tooltip x={at.px} w={w} title={`${signed(at.x, 1)} ${lx.unit} · ${signed(at.y, 1)} ${ly.unit}`} rows={[...(inspected && !hover ? [{ name: `trial ${inspected.i || "now"}, g/kWh`, value: num(inspected.sfoc, 2) }] : []), { name: v.u !== undefined ? `g/kWh compared with now (95% ±${num(1.96 * v.u, 1)})` : "g/kWh compared with now", value: signed(v.g - base, 1) }, ...(v.u !== undefined ? [{ name: "g/kWh, cautious end of the range", value: signed(v.g + 1.96 * v.u - base, 1) }] : []), { name: "model confidence of staying within limits", value: chance(v.s) }]} />}
+          {at && v?.g !== undefined && <Tooltip x={at.px} w={w} title={`${signed(at.x, 1)} ${lx.unit} · ${signed(at.y, 1)} ${ly.unit}`} rows={[...(inspected && !hover ? [{ name: `trial ${inspected.i || "now"}, g/kWh`, value: num(inspected.sfoc, 2) }] : []), { name: v.u !== undefined ? `g/kWh compared with now (95% ±${num(1.96 * v.u, 1)})` : "g/kWh compared with now", value: signed(v.g - base, 1) }, ...(v.u !== undefined ? [{ name: "g/kWh, cautious end of the range", value: signed(v.g + 1.96 * v.u - base, 1) }] : []), { name: "model estimate of staying within limits", value: chance(v.s) }]} />}
         </div>
       </div>
       <Legend layer={view} />
@@ -137,10 +138,10 @@ function Chart2D({ o, c, maxHeight }: { o: Optimization; c: Chart; maxHeight: nu
 
 function Legend({ line = false, layer = "sfoc" }: { line?: boolean; layer?: "sfoc" | "uncertainty" }) {
   return (
-    <figcaption className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5 font-narrow text-[0.875rem] text-muted">
-      {!line && <span className="flex items-center gap-1.5"><span className="flex" aria-hidden="true">{[0.15, 0.4, 0.7].map((a) => <span key={a} className="h-3 w-3.5" style={{ background: layer === "sfoc" ? "var(--blue)" : "var(--muted)", opacity: a }} />)}</span>{layer === "sfoc" ? "Bluer means less fuel" : "Darker means less certain"}</span>}
-      {line && <span className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5" style={{ background: "var(--blue)", opacity: 0.25 }} />95% range</span>}
-      <span className="flex items-center gap-1.5"><span className="h-3 w-5 border border-land-border bg-land" />Beyond the engine limits</span>
+    <figcaption className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5 text-[0.8125rem] text-muted">
+      {!line && <span className="flex items-center gap-1.5"><span className="flex" aria-hidden="true">{[0.15, 0.4, 0.7].map((a) => <span key={a} className="h-3 w-3.5" style={{ background: layer === "sfoc" ? "var(--data)" : "var(--muted)", opacity: a }} />)}</span>{layer === "sfoc" ? "Deeper blue means less fuel" : "Darker means less certain"}</span>}
+      {line && <span className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5" style={{ background: "var(--data)", opacity: 0.25 }} />95% range</span>}
+      <span className="flex items-center gap-1.5"><span className="h-3 w-5 border border-ink" style={{ background: "repeating-linear-gradient(135deg, var(--forbidden-line) 0 1px, var(--forbidden) 1px 4px)" }} />Beyond the engine limits</span>
       <span className="flex items-center gap-1.5"><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--ink)" strokeWidth="1.8" /></svg>Where you are now</span>
       <span className="flex items-center gap-1.5"><svg width="22" height="10" aria-hidden="true"><path d="M2 5h18" stroke="var(--magenta)" strokeWidth="1.6" /><circle cx="11" cy="5" r="3" fill="var(--magenta)" /></svg>NAVI&apos;s trials</span>
       <span className="flex items-center gap-1.5"><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="7" fill="var(--magenta)" /></svg>Advice</span>
@@ -150,7 +151,7 @@ function Legend({ line = false, layer = "sfoc" }: { line?: boolean; layer?: "sfo
 function Trials({ o }: { o: Optimization }) {
   const k = Object.keys(o.baseline);
   return (
-    <details className="mt-2 text-[0.875rem]"><summary className="w-fit cursor-pointer text-muted hover:text-ink">See the {o.trials.length} {o.trials.length === 1 ? "trial" : "trials"}</summary>
+    <details className="mt-2 text-[0.875rem]"><summary className="toggle text-muted hover:text-ink">See the {o.trials.length} {o.trials.length === 1 ? "trial" : "trials"}</summary>
       <div className="mt-1 overflow-x-auto"><table className="data-table"><thead><tr><th>Trial</th>{k.map((c) => <th key={c} className="num">{o.adjustments.find((r) => r.key === c)?.name}</th>)}<th className="num">SFOC (g/kWh)</th><th>Limits</th></tr></thead>
         <tbody>{o.trials.map((p, i) => <tr key={i}><td>{i ? i : "Now"}</td>{k.map((c) => <td key={c} className="num">{signed(p.x[c], 1)}</td>)}<td className="num">{num(p.sfoc, 2)}</td><td>{p.ok ? "respected" : "exceeded"}</td></tr>)}</tbody></table></div>
     </details>
@@ -168,24 +169,24 @@ function Chart1D({ o, c }: { o: Optimization; c: Chart }) {
   const yc = Y(f[Math.round(((o.recommended[k] - x0) / (x1 - x0)) * (f.length - 1))]);
   return (
     <figure>
-      <div className="chart-frame"><div ref={ref}>
+      <div><div ref={ref}>
         <svg width="100%" height={height} viewBox={`0 0 ${w} ${height}`} role="img" tabIndex={0} aria-label={`Engine chart of ${o.vessel}: consumption against ${r.name.toLowerCase()}. Use the arrow keys to read the trials.`} className="engine-chart block"
           onKeyDown={(e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); setStep((q) => (q === null ? 0 : Math.min(o.trials.length - 1, Math.max(0, q + (e.key === "ArrowLeft" ? -1 : 1))))); } }} onBlur={() => setStep(null)}>
-          <path d={`${line}L${X(x1)} ${m.a}L${X(x0)} ${m.a}Z`} fill="var(--water)" opacity="0.7" />
-          {first > 0 && <rect x={X(c.x[first])} y={m.a} width={X(x1) - X(c.x[first])} height={height - m.a - m.b} fill="var(--land)" stroke="var(--land-border)" />}
-          {u.length > 0 && <path className="ci-band" d={`${f.map((v, i) => `${i ? "L" : "M"}${X(c.x[i]).toFixed(1)} ${Y(v + 1.96 * u[i]).toFixed(1)}`).join("")}${f.map((v, i) => `L${X(c.x[i]).toFixed(1)} ${Y(v - 1.96 * u[i]).toFixed(1)}`).reverse().join("")}Z`} fill="var(--blue)" fillOpacity="0.22" />}
-          <path d={line} fill="none" stroke="var(--blue)" strokeWidth="2" />
+          <path d={`${line}L${X(x1)} ${m.a}L${X(x0)} ${m.a}Z`} fill="var(--data)" opacity="0.08" />
+          {first > 0 && <rect x={X(c.x[first])} y={m.a} width={X(x1) - X(c.x[first])} height={height - m.a - m.b} fill="var(--forbidden)" stroke="var(--ink)" />}
+          {u.length > 0 && <path className="ci-band" d={`${f.map((v, i) => `${i ? "L" : "M"}${X(c.x[i]).toFixed(1)} ${Y(v + 1.96 * u[i]).toFixed(1)}`).join("")}${f.map((v, i) => `L${X(c.x[i]).toFixed(1)} ${Y(v - 1.96 * u[i]).toFixed(1)}`).reverse().join("")}Z`} fill="var(--data)" fillOpacity="0.22" />}
+          <path d={line} fill="none" stroke="var(--data)" strokeWidth="2" />
           {step !== null && <circle cx={X(o.trials[step].x[k])} cy={Y(o.trials[step].sfoc)} r="9" fill="none" stroke="var(--magenta)" strokeWidth="2" />}
           {o.trials.map((p, i) => <circle key={i} cx={X(p.x[k])} cy={Y(p.sfoc)} r="4" fill={p.ok ? "var(--magenta)" : "var(--sheet)"} stroke="var(--magenta)" strokeWidth="1.5" />)}
           <circle cx={X(o.baseline[k] ?? 0)} cy={Y(o.trials[0].sfoc)} r="8" fill="none" stroke="var(--ink)" strokeWidth="1.8" />
           {o.changes && <g><circle cx={px} cy={yc} r="13" fill="var(--magenta)" stroke="var(--sheet)" strokeWidth="2" /><path d={`M${px} ${yc - 6}v12M${px - 6} ${yc + 1}a6 6 0 0 0 12 0M${px - 3} ${yc - 3}h6`} stroke="var(--on-magenta)" strokeWidth="1.7" fill="none" strokeLinecap="round" /></g>}
           <rect x={m.s} y={m.a} width={w - m.s - m.d} height={height - m.a - m.b} fill="none" stroke="var(--ink)" />
-          {ticks(x0, x1, 6).map((t) => <text key={t} x={X(t)} y={height - m.b + 17} textAnchor="middle" className="fill-muted font-narrow text-[13px]">{signed(t)}</text>)}
-          {ticks(lo, hi, 4).map((t) => <text key={t} x={m.s - 7} y={Y(t) + 4} textAnchor="end" className="fill-muted font-narrow text-[13px]">{num(t, 1)}</text>)}
-          <text x={m.s + (w - m.s - m.d) / 2} y={height - 5} textAnchor="middle" className="fill-ink font-narrow text-[13px] font-medium">{r.name} ({r.unit})</text>
-          <text transform={`translate(11 ${m.a + (height - m.a - m.b) / 2}) rotate(-90)`} textAnchor="middle" className="fill-ink font-narrow text-[13px] font-medium">SFOC (g/kWh)</text>
+          {ticks(x0, x1, 6).map((t) => <text key={t} x={X(t)} y={height - m.b + 17} textAnchor="middle" className="fill-muted chart-text">{signed(t)}</text>)}
+          {ticks(lo, hi, 4).map((t) => <text key={t} x={m.s - 7} y={Y(t) + 4} textAnchor="end" className="fill-muted chart-text">{num(t, 1)}</text>)}
+          <text x={m.s + (w - m.s - m.d) / 2} y={height - 5} textAnchor="middle" className="fill-ink chart-text font-medium">{r.name} ({r.unit})</text>
+          <text transform={`translate(11 ${m.a + (height - m.a - m.b) / 2}) rotate(-90)`} textAnchor="middle" className="fill-ink chart-text font-medium">SFOC (g/kWh)</text>
         </svg>
-        <p className="min-h-5 px-2 text-[0.875rem] text-muted" aria-live="polite">{step !== null ? `Trial ${step || "now"}: ${signed(o.trials[step].x[k], 1)} ${r.unit}, ${num(o.trials[step].sfoc, 2)} g/kWh, limits ${o.trials[step].ok ? "respected" : "exceeded"}` : ""}</p>
+        <p className="min-h-5 text-[0.875rem] text-muted" aria-live="polite">{step !== null ? `Trial ${step || "now"}: ${signed(o.trials[step].x[k], 1)} ${r.unit}, ${num(o.trials[step].sfoc, 2)} g/kWh, limits ${o.trials[step].ok ? "respected" : "exceeded"}` : ""}</p>
       </div></div>
       <Legend line /><Trials o={o} />
     </figure>

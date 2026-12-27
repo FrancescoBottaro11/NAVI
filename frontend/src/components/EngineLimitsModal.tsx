@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Field } from "@/components/VesselForm";
+import { Problem } from "@/components/Primitives";
 import { api, notify } from "@/lib/api";
 import type { VesselDetail } from "@/lib/types";
 
@@ -13,7 +14,7 @@ export function EngineLimits({ vessel, done }: { vessel: VesselDetail; done: () 
   const card = vessel.engine_card, limits = card.limits, bounds = (limits.technical_file_bounds ?? {}) as Record<string, [number, number]>;
   const [error, setError] = useState(""), [busy, setBusy] = useState(false);
   return (
-    <form className="max-h-[70vh] space-y-4 overflow-y-auto pr-1" onSubmit={async (e) => {
+    <form className="-mx-5 -my-5 max-h-[72dvh] space-y-5 overflow-y-auto p-5" onSubmit={async (e) => {
       e.preventDefault(); setBusy(true); setError("");
       const form = new FormData(e.currentTarget), text = (k: string) => String(form.get(k) ?? "").trim();
       const d: Record<string, unknown> = {};
@@ -35,12 +36,12 @@ export function EngineLimits({ vessel, done }: { vessel: VesselDetail; done: () 
         <Field label="Set on board now"><input className="field" name={`now_${l.key}`} inputMode="decimal" defaultValue={l.current} /></Field></fieldset>)}
       <Field label="Technical File or EIAPP certificate number"><input className="field" name="technical_file_ref" defaultValue={limits.technical_file_ref ?? ""} /></Field>
       <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" name="technical_file_verified" defaultChecked={!!limits.technical_file_verified} /><span>I have checked these limits and offsets against the approved Technical File.</span></label>
-      <details><summary className="cursor-pointer font-semibold">Engine data</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">{SPECS.map(([k, label]) => <Field key={k} label={label}><input className="field" name={k} defaultValue={String((card as Record<string, unknown>)[k] ?? "")} /></Field>)}
+      <details><summary className="toggle font-semibold">Engine data</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">{SPECS.map(([k, label]) => <Field key={k} label={label}><input className="field" name={k} defaultValue={String((card as Record<string, unknown>)[k] ?? "")} /></Field>)}
         <Field label="Control"><select className="field" name="control" defaultValue={card.control}><option value="electronic">Electronic</option><option value="camshaft">Camshaft</option></select></Field>
         <Field label="Firing order"><input className="field" name="firing_order" defaultValue={card.firing_order.join("-")} placeholder="1-5-3-4-2-6" /></Field>
         <Field label="ISO consumption correction"><select className="field" name="iso_pmax_mode" defaultValue={limits.iso_pmax_mode ?? ""}><option value="">By engine type</option><option value="adjusted">Pmax kept at set point</option><option value="unadjusted">Pmax not adjusted</option></select></Field></div></details>
-      {error && <p role="alert" className="font-medium text-red-text">{error}</p>}
-      <button className="btn btn-solid w-full" disabled={busy}>{busy ? "Saving…" : "Save engine data"}</button>
+      {error && <Problem>{error}</Problem>}
+      <button className="btn btn-solid sticky bottom-0 w-full shadow-[0_0_0_20px_var(--sheet)]" disabled={busy}>{busy ? "Saving…" : "Save engine data"}</button>
     </form>
   );
 }

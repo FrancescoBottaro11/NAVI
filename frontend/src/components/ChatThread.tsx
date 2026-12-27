@@ -5,7 +5,8 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { api, notify, sendStreaming, ApiError } from "@/lib/api";
 import type { Action, Message, MeasurementFile, PageContext } from "@/lib/types";
 import { Icon } from "./Icons";
-import { Mascot } from "./Brand";
+import { NaviMark } from "./Brand";
+import { Problem } from "./Primitives";
 import { ActionCard, CardView } from "./Cards";
 
 /** The little Markdown NAVI uses: bold, internal links, lists. No HTML. */
@@ -19,7 +20,7 @@ function inline(t: string): ReactNode[] {
 export function RichText({ text }: { text: string }) {
   return <div className="space-y-2.5">{text.trim().split(/\n{2,}/).map((b, i) => {
     const r = b.split("\n");
-    if (r.every((x) => /^\s*[-*] /.test(x))) return <ul key={i} className="list-disc space-y-1 pl-5 marker:text-magenta">{r.map((x, j) => <li key={j}>{inline(x.replace(/^\s*[-*] /, ""))}</li>)}</ul>;
+    if (r.every((x) => /^\s*[-*] /.test(x))) return <ul key={i} className="list-disc space-y-1 pl-5 marker:text-muted">{r.map((x, j) => <li key={j}>{inline(x.replace(/^\s*[-*] /, ""))}</li>)}</ul>;
     if (r.every((x) => /^\s*\d+[.)] /.test(x))) return <ol key={i} className="list-decimal space-y-1 pl-5">{r.map((x, j) => <li key={j}>{inline(x.replace(/^\s*\d+[.)] /, ""))}</li>)}</ol>;
     return <p key={i}>{r.map((x, j) => <Fragment key={j}>{j > 0 && <br />}{inline(x.replace(/^#+ /, ""))}</Fragment>)}</p>;
   })}</div>;
@@ -29,7 +30,7 @@ const WAITING = ["Reading the data…", "Doing the calculations…", "Checking t
 function Thinking({ step }: { step: string }) {
   const [i, setI] = useState(0);
   useEffect(() => { const t = setInterval(() => setI((x) => Math.min(x + 1, WAITING.length - 1)), 2600); return () => clearInterval(t); }, []);
-  return <div className="flex items-center gap-3 text-muted" role="status"><Mascot state="thinking" size={34} />{step || WAITING[i]}</div>;
+  return <div className="flex items-center gap-3 text-muted" role="status"><NaviMark state="thinking" />{step || WAITING[i]}</div>;
 }
 
 export function ChatThread({ chatId, context, empty, initial, narrow = false }: { chatId: string; context?: PageContext; empty: (ask: (t: string) => void) => ReactNode; initial?: string | null; narrow?: boolean }) {
@@ -64,6 +65,7 @@ export function ChatThread({ chatId, context, empty, initial, narrow = false }: 
     return () => { alive = false; };
   }, [chatId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
+    if (!messages?.length && !error) return;
     // Opening a chat with something to decide lands on it; otherwise on the latest message
     const waiting = !fresh && !busy ? bottom.current?.parentElement?.querySelector("[data-pending]") : null;
     if (waiting) waiting.scrollIntoView({ block: "center" }); else bottom.current?.scrollIntoView({ block: "end", behavior: fresh ? "smooth" : "auto" });
@@ -80,40 +82,40 @@ export function ChatThread({ chatId, context, empty, initial, narrow = false }: 
   const last = messages?.[messages.length - 1], pad = narrow ? "px-4" : "px-4 sm:px-6";
   return (
     <div className="flex h-full min-h-0 flex-col" onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }} onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files); }}>
-      <div className={`scroll-area min-h-0 flex-1 overflow-y-auto ${over ? "bg-water-light" : ""}`}>
+      <div className={`scroll-area min-h-0 flex-1 overflow-y-auto ${over ? "bg-tint" : ""}`}>
         <div className={`mx-auto max-w-[46rem] pb-6 pt-6 ${pad}`} aria-live="polite">
           {messages?.length === 0 && !busy && empty(send)}
           <div className="space-y-7">
             {messages?.map((m) => m.role === "user" ? (
-              <div key={m.id} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-water px-4 py-2.5">
+              <div key={m.id} className="ml-auto w-fit max-w-[85%] rounded-lg rounded-br-sm bg-tint px-4 py-2.5">
                 {m.attachments.map((f) => <div key={f.id} className="flex items-center gap-1.5 font-medium"><Icon name="clip" size={16} />{f.file_name}</div>)}
                 <span className="whitespace-pre-wrap break-words">{m.text}</span></div>
             ) : (
-              <div key={m.id} className={`flex gap-3 ${m.id === fresh ? "arrive" : ""}`}>
-                {!narrow && <Mascot size={34} state={m.actions.some((a) => a.status === "pending") ? "alert" : m.actions.length ? "done" : "ready"} />}
-                <div className="min-w-0 flex-1 space-y-3.5 pt-1">
+              <div key={m.id} className={`flex gap-3.5 max-sm:flex-col max-sm:gap-2 ${m.id === fresh ? "arrive" : ""}`}>
+                {!narrow && <NaviMark state={m.actions.some((a) => a.status === "pending") ? "alert" : "ready"} />}
+                <div className="min-w-0 flex-1 space-y-4 pt-0.5">
                   <RichText text={m.text} />
                   {m.cards.map((c, i) => <CardView key={i} card={c} ask={send} />)}
                   {m.actions.map((a) => <ActionCard key={a.action_id} action={a} update={(n) => setMessages((q) => (q ?? []).map((x) => ({ ...x, actions: x.actions.map((y) => (y.action_id === n.action_id ? n : y)) })))} />)}
-                  {m.sources.length > 0 && <div className="font-narrow text-[0.875rem] text-muted">From: {m.sources.map((f, i) => <Fragment key={i}>{i > 0 && ", "}{f.href ? <Link href={f.href} className="link">{f.label}</Link> : f.label}</Fragment>)}</div>}
+                  {m.sources.length > 0 && <div className="text-[0.8125rem] text-muted">From: {m.sources.map((f, i) => <Fragment key={i}>{i > 0 && ", "}{f.href ? <Link href={f.href} className="link">{f.label}</Link> : f.label}</Fragment>)}</div>}
                   {m.id === last?.id && !busy && m.followups.length > 0 && <div className="flex flex-wrap gap-2">{m.followups.filter((s) => !(m.actions.length > 0 && /^(Yes|No)$/.test(s)) && !(s === "Undo" && m.actions.some((a) => a.undoable))).map((s) => <button key={s} className="chip" onClick={() => send(s)}>{s}</button>)}</div>}
                 </div>
               </div>
             ))}
             {busy && <Thinking step={step} />}
-            {error && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-[10px] border border-red bg-red-tint p-3"><span className="min-w-0 flex-1">{error.text}</span>{error.retry && <button className="btn btn-outline" onClick={error.retry}>Try again</button>}</div>}
+            {error && <Problem action={error.retry && <button className="btn btn-outline" onClick={error.retry}>Try again</button>}>{error.text}</Problem>}
           </div>
           <div ref={bottom} className="h-1" />
         </div>
       </div>
-      <form className={`no-print mx-auto w-full max-w-[46rem] pb-4 ${pad}`} onSubmit={(e) => { e.preventDefault(); send(text, files); }}>
-        {files.length > 0 && <div className="mb-2 flex flex-wrap gap-2">{files.map((f) => <span key={f.id} className="flex items-center gap-2 rounded-md bg-water px-2.5 py-1 text-[0.9375rem]"><Icon name="clip" size={16} />{f.file_name}<button type="button" aria-label={`Remove ${f.file_name}`} onClick={() => setFiles((q) => q.filter((x) => x.id !== f.id))}><Icon name="close" size={16} /></button></span>)}</div>}
-        <div className="flex items-end gap-1 rounded-2xl border border-rule-strong bg-sheet p-1.5 shadow-[var(--lift)] focus-within:border-ink">
+      <form className={`no-print mx-auto w-full max-w-[46rem] pb-3 md:pb-5 ${pad}`} onSubmit={(e) => { e.preventDefault(); send(text, files); }}>
+        {files.length > 0 && <div className="mb-2 flex flex-wrap gap-2">{files.map((f) => <span key={f.id} className="flex items-center gap-2 rounded-md bg-tint px-2.5 py-1"><Icon name="clip" size={16} />{f.file_name}<button type="button" aria-label={`Remove ${f.file_name}`} onClick={() => setFiles((q) => q.filter((x) => x.id !== f.id))}><Icon name="close" size={16} /></button></span>)}</div>}
+        <div className="flex items-end gap-1 rounded-lg border border-rule-strong bg-sheet p-1.5 shadow-[0_8px_24px_-16px_var(--ink)] transition-colors focus-within:border-ink">
           <input ref={picker} type="file" accept=".csv,.xlsx,.txt,.tsv" multiple hidden onChange={(e) => upload(e.target.files)} />
-          <button type="button" className="btn btn-quiet !px-2" aria-label="Attach a measurement file" title="Attach a measurement file (CSV or Excel)" onClick={() => picker.current?.click()}><Icon name="clip" size={22} /></button>
-          <textarea ref={box} rows={1} value={text} maxLength={4000} aria-label="Message NAVI" placeholder={narrow ? "Ask or ask to do" : "Ask something, or say what to do"} className="min-h-10 flex-1 resize-none bg-transparent px-1 py-2 outline-none placeholder:text-muted"
+          <button type="button" className="btn btn-quiet btn-icon" aria-label="Attach a measurement file" title="Attach a measurement file (CSV or Excel)" onClick={() => picker.current?.click()}><Icon name="clip" size={22} /></button>
+          <textarea ref={box} rows={1} value={text} maxLength={4000} aria-label="Message NAVI" placeholder="Ask, or say what to do" className="min-h-10 flex-1 resize-none bg-transparent px-1 py-2 text-base outline-none placeholder:text-muted"
             onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text, files); } }} />
-          <button type="submit" className="btn btn-navi !min-w-10 !rounded-xl !px-2" disabled={busy || (!text.trim() && !files.length)} aria-label="Send"><Icon name="send" size={22} /></button>
+          <button type="submit" className="btn btn-navi btn-icon" disabled={busy || (!text.trim() && !files.length)} aria-label="Send"><Icon name="send" size={22} /></button>
         </div>
       </form>
     </div>

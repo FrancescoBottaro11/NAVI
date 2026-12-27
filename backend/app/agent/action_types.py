@@ -91,6 +91,8 @@ def _apply(db, r):
     if m is None:
         return f"I have recorded the new setting of {vessel.name}. The saving is confirmed by the next measurement."
     if o.status == "verified" and (o.verified_saving_g_kwh or 0) >= analysis.MIN_SAVING:
+        if ((o.chart or {}).get("verification") or {}).get("status") != "confirmed":
+            return f"Setting applied to {vessel.name}. The simulated check measurement shows {o.verified_saving_g_kwh:.1f} g/kWh less: the saving is provisional until a second measurement confirms it."
         return f"Setting applied to {vessel.name}. The simulated check measurement confirms {o.verified_saving_g_kwh:.1f} g/kWh less: the saving is now in the account."
     return f"Setting applied to {vessel.name}. The simulated check measurement is not yet enough to confirm the saving: another measurement is needed."
 

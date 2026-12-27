@@ -118,13 +118,8 @@ same idempotency key never writes twice.
 (`app/api/v1/[...path]`), so the API address is chosen at run time. `NAVI_DEMO_READONLY=true` refuses every change, from the pages
 and from the chat. There is no password in any mode.
 
-## 10. Look: the nautical chart
+## 10. Look
 
-Colours and marks come from real nautical charts: sand-coloured land, light blue water, black ink, and **magenta**, the colour of
-annotations on charts. Rule: **what NAVI writes or suggests is magenta**. The dark theme is the night palette of electronic charts.
-
-- Mark: the Plimsoll disc, painted on a ship's side to show how deep she may be safely loaded. The safe limit is also the idea of the
-  optimiser. The mascot is the disc afloat, with eyes above the waterline.
-- Visual signature: the **engine chart**. Consumption against the settings is drawn like a seabed, areas beyond the limits are land,
-  the trials are the track, the advice is the harbour.
-- Red-orange only for waste and faults, green for savings, sand for "needs your ok", always with a label.
+The direction, the meaning of each colour and the words for measured, estimated, simulated, proposed and verified numbers are in
+[DESIGN.md](DESIGN.md). The visual signature is still the **engine chart**: consumption against the settings drawn like depths, hatched
+beyond the limits, with the trials as a track and the advice as the anchorage.

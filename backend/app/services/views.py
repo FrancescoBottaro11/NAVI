@@ -163,7 +163,7 @@ def savings(db: Session, vessel_id: str | None = None, p: dict | None = None) ->
         items.append({"id": r.id, "vessel_id": r.vessel_id, "vessel": vessel.name, "description": r.description, "source": r.source, "g_kwh": r.g_kwh, "t_day": r.t_day, "usd_day": round(usd), "since": r.since.isoformat(),
                       "t_so_far": round(r.t_day * days, 1), "usd_so_far": round(usd * days), "simulated": vessel.is_demo,
                       "status": r.confidence_status or "confirmed", "ci_95": r.ci_95_g_kwh, "n_before": r.n_before, "n_after": r.n_after})
-    return {"items": items, "usd_day": sum(v["usd_day"] for v in items), "usd_so_far": sum(v["usd_so_far"] for v in items), "t_so_far": round(sum(v["t_so_far"] for v in items), 1)}
+    return {"items": items, "usd_day": sum(v["usd_day"] for v in items), "provisional_usd_day": sum(v["usd_day"] for v in items if v["status"] == "provisional"), "usd_so_far": sum(v["usd_so_far"] for v in items), "t_so_far": round(sum(v["t_so_far"] for v in items), 1)}
 
 
 def fleet(db: Session) -> dict:
@@ -176,7 +176,7 @@ def fleet(db: Session) -> dict:
     return {
         "vessels": vessels,
         "totals": {"vessels": len(vessels), "waste": {k: total(k) for k in _WASTE_KEYS}, "fuel_t_day": round(sum(v["fuel_t_day"] for v in vessels), 1),
-                   "problems": sum(len(v["problems"]) for v in vessels), "attributed_usd_day": attributed, "unexplained_usd_day": total("usd_day") - attributed, "saving_usd_day": s["usd_day"], "saving_usd_so_far": s["usd_so_far"]},
+                   "problems": sum(len(v["problems"]) for v in vessels), "attributed_usd_day": attributed, "unexplained_usd_day": total("usd_day") - attributed, "saving_usd_day": s["usd_day"], "saving_provisional_usd_day": s["provisional_usd_day"], "saving_usd_so_far": s["usd_so_far"]},
         "is_demo": any(v["is_demo"] for v in vessels),
     }
 

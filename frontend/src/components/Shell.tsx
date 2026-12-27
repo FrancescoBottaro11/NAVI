@@ -7,9 +7,14 @@ import { api, notify, useData } from "@/lib/api";
 import type { AppStatus, ChatSummary, PageContext } from "@/lib/types";
 import { ChatThread } from "./ChatThread";
 import { Icon } from "./Icons";
-import { Logo, Mascot } from "./Brand";
+import { Logo, NaviMark } from "./Brand";
 
-const PAGES = [["/", "Chat", "chat"], ["/fleet", "Fleet", "fleet"], ["/problems", "Problems", "problems"], ["/optimize", "Optimize", "optimize"], ["/interventions", "Interventions", "interventions"], ["/data", "Data", "data"], ["/reports", "Reports", "reports"], ["/learn", "Learn", "learn"], ["/settings", "Settings", "settings"]] as const;
+type Page = readonly [href: string, name: string, icon: string];
+const WORK: Page[] = [["/", "Chat", "chat"], ["/fleet", "Fleet", "fleet"], ["/problems", "Problems", "problems"], ["/optimize", "Optimize", "optimize"], ["/interventions", "Interventions", "interventions"]];
+const RECORDS: Page[] = [["/data", "Data", "data"], ["/reports", "Reports", "reports"]];
+const SUPPORT: Page[] = [["/learn", "Learn", "learn"], ["/settings", "Settings", "settings"]];
+/** On a phone the four pages used most stay under the thumb, the others are behind "More". */
+const THUMB = WORK.slice(0, 4), BEHIND = [WORK[4], ...RECORDS, ...SUPPORT];
 const active = (p: string, v: string) => (v === "/" ? p === "/" : p.startsWith(v) || (v === "/fleet" && p.startsWith("/vessels")));
 
 const Assistant = createContext<(t?: string) => void>(() => {});
@@ -21,9 +26,14 @@ function useTheme() {
   useEffect(() => setTheme(document.documentElement.dataset.theme ?? "day"), []);
   return [theme, () => { const t = theme === "night" ? "day" : "night"; document.documentElement.dataset.theme = t; try { localStorage.setItem("navi-theme", t); } catch {} setTheme(t); }] as const;
 }
+
+/* Items of the side bar: an icon with a small name on tablets, a full row on wide screens. */
+const ITEM = "group relative flex w-full flex-col items-center gap-1 rounded-md px-1 py-2 text-center text-[0.6875rem] font-medium leading-tight transition-colors lg:flex-row lg:gap-3 lg:px-3 lg:text-left lg:text-[0.9375rem]";
+const IDLE = "text-on-hull-muted hover:bg-hull-raised hover:text-on-hull";
+
 function ThemeButton({ compact = false }: { compact?: boolean }) {
-  const [t, toggle] = useTheme();
-  return <button className={`btn btn-quiet ${compact ? "!px-2" : "w-full !justify-start !px-3 !font-medium"}`} onClick={toggle} aria-label={t === "night" ? "Switch to day colors" : "Switch to night colors"}><Icon name={t === "night" ? "sun" : "moon"} />{!compact && (t === "night" ? "Day" : "Night")}</button>;
+  const [t, toggle] = useTheme(), icon = <Icon name={t === "night" ? "sun" : "moon"} />;
+  return <button className={compact ? `btn btn-icon ${IDLE}` : `${ITEM} ${IDLE}`} onClick={toggle} aria-label={t === "night" ? "Switch to day colors" : "Switch to night colors"}>{icon}{!compact && (t === "night" ? "Day" : "Night")}</button>;
 }
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -46,35 +56,54 @@ function Inner({ children }: { children: ReactNode }) {
     return { page: base === "vessels" ? "vessel" : ["fleet", "problems", "optimize", "interventions", "data", "reports", "settings"].includes(base) ? base : base === "learn" ? "settings" : "chat", vessel_id: vessel };
   }, [p, q]);
   const ask = (t?: string) => { setOpen(true); if (t) setQuestion({ t, n: Date.now() }); };
-  const nav = () => PAGES.map(([h, n, i]) => <Link key={h} href={h} aria-current={active(p, h) ? "page" : undefined} className={`flex items-center gap-3 rounded-lg px-3 py-2 font-medium transition-colors ${active(p, h) ? "bg-water text-ink" : "text-muted hover:bg-water-light hover:text-ink"}`}><Icon name={i} />{n}{h === "/" && !!status?.to_confirm && <span className="pending-count ml-auto rounded-full border border-land-border bg-land px-2 text-[0.8125rem] font-semibold text-ink">{status.to_confirm}<span className="sr-only"> waiting for your ok</span></span>}</Link>);
+  const waiting = status?.to_confirm ?? 0, chat = p === "/";
+  const side = (pages: Page[]) => pages.map(([h, n, i]) => (
+    <Link key={h} href={h} aria-current={active(p, h) ? "page" : undefined} className={`${ITEM} ${active(p, h) ? "bg-hull-raised text-on-hull" : IDLE}`}>
+      {active(p, h) && <span aria-hidden="true" className="absolute -left-2 top-1/2 h-[3px] w-3.5 -translate-y-1/2 bg-[var(--hull-magenta)] lg:-left-3 lg:w-4" />}
+      <Icon name={i} />{n}
+      {h === "/" && waiting > 0 && <span className="pending-count absolute right-1.5 top-1 rounded bg-amber-tint px-1.5 text-[0.75rem] font-semibold text-amber-text lg:static lg:ml-auto">{waiting}<span className="sr-only"> waiting for your ok</span></span>}
+    </Link>
+  ));
+  const answeredBy = status && (status.mode === "local" ? "Answered by the local brain" : status.ready ? `Answered by ${status.model}` : "The model key is missing");
   return (
     <Assistant.Provider value={ask}>
-      <div className="screen-h flex flex-col lg:flex-row">
-        <aside className="no-print hidden w-56 shrink-0 flex-col border-r border-rule px-3 py-5 lg:flex">
-          <Link href="/" className="mb-6 px-3"><Logo /></Link><nav aria-label="Pages" className="space-y-0.5">{nav()}</nav>
-          <div className="mt-auto space-y-1">{p !== "/" && <AskButton onClick={() => ask()} className="mb-2 w-full justify-center" />}<ThemeButton />{status && <Link href="/settings" className="block px-3 font-narrow text-[0.875rem] text-muted hover:text-ink">{status.mode === "local" ? "Answered by the local brain" : status.ready ? `Answered by ${status.model}` : "The model key is missing"}</Link>}</div>
+      <div className="screen-h flex flex-col md:flex-row">
+        <aside className="no-print on-hull hidden w-[5.25rem] shrink-0 flex-col overflow-y-auto overflow-x-hidden bg-hull px-2 py-4 text-on-hull md:flex lg:w-56 lg:px-3 lg:py-5">
+          <Link href="/" className="mb-5 self-center lg:mb-7 lg:self-start lg:px-3"><span className="lg:hidden"><Logo compact /></span><span className="hidden lg:block"><Logo /></span></Link>
+          <nav aria-label="Pages" className="space-y-0.5">{side(WORK)}<div className="!my-3 border-t border-hull-line" />{side(RECORDS)}<div className="!my-3 border-t border-hull-line" />{side(SUPPORT)}</nav>
+          <div className="mt-auto space-y-1 pt-6">{!chat && <AskButton onClick={() => ask()} stacked />}<ThemeButton />{answeredBy && <Link href="/settings" className="hidden px-3 pt-1 text-[0.8125rem] text-on-hull-muted hover:text-on-hull lg:block">{answeredBy}</Link>}</div>
         </aside>
-        <header className="no-print flex shrink-0 items-center justify-between border-b border-rule px-3 py-2 lg:hidden"><button className="btn btn-quiet !px-2" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name={menu ? "close" : "menu"} size={24} /></button><Link href="/"><Logo /></Link><span className="flex items-center gap-1">{p !== "/" && <AskButton onClick={() => ask()} />}<ThemeButton compact /></span></header>
-        {menu && <nav aria-label="Pages" className="absolute inset-x-0 top-[57px] z-30 grid grid-cols-2 gap-1 border-b border-rule bg-paper p-3 shadow-[var(--lift)] lg:hidden">{nav()}</nav>}
-        <main className={`min-h-0 min-w-0 flex-1 ${p === "/" ? "" : "scroll-area overflow-y-auto"}`}>{p === "/" ? children : <div className="mx-auto max-w-[72rem] px-4 pb-12 pt-6 sm:px-8 lg:pt-4"><div className="no-print mb-1 hidden min-h-9 justify-end lg:flex"><AskButton onClick={() => ask()} context={vesselName} /></div>{children}</div>}</main>
-        {p !== "/" && <Panel open={open} close={() => setOpen(false)} vesselName={vesselName} context={context} question={question} />}
+        <header className="no-print on-hull flex h-13 shrink-0 items-center justify-between bg-hull pl-4 pr-2 text-on-hull md:hidden"><Link href="/"><Logo /></Link><span className="flex items-center gap-1">{!chat && <AskButton onClick={() => ask()} />}<ThemeButton compact /></span></header>
+        <main className={`relative min-h-0 min-w-0 flex-1 ${chat ? "" : "scroll-area overflow-y-auto scroll-smooth"}`}>{chat ? children : <div className="mx-auto max-w-[76rem] px-4 pb-14 pt-6 sm:px-7 lg:pt-8">{children}</div>}</main>
+        {!chat && <Panel open={open} close={() => setOpen(false)} vesselName={vesselName} context={context} question={question} />}
+        {menu && <><div className="no-print fixed inset-0 z-30 bg-[#071215]/50 md:hidden" onClick={() => setMenu(false)} />
+          <nav id="more-pages" aria-label="More pages" className="no-print on-hull arrive fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-40 grid grid-cols-2 gap-1 rounded-t-xl bg-hull p-3 text-on-hull md:hidden">
+            {BEHIND.map(([h, n, i]) => <Link key={h} href={h} aria-current={active(p, h) ? "page" : undefined} className={`flex min-h-12 items-center gap-3 rounded-md px-3 font-medium ${active(p, h) ? "bg-hull-raised" : "text-on-hull-muted"}`}><Icon name={i} />{n}</Link>)}
+          </nav></>}
+        <nav aria-label="Main pages" className="no-print on-hull relative z-40 grid h-[calc(3.75rem+env(safe-area-inset-bottom))] shrink-0 grid-cols-5 bg-hull pb-[env(safe-area-inset-bottom)] text-on-hull md:hidden">
+          {THUMB.map(([h, n, i]) => <Link key={h} href={h} aria-current={active(p, h) ? "page" : undefined} className={`relative flex flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium ${active(p, h) && !menu ? "" : "text-on-hull-muted"}`}>
+            {active(p, h) && !menu && <span aria-hidden="true" className="absolute top-0 h-[3px] w-8 bg-[var(--hull-magenta)]" />}<Icon name={i} size={22} />{n}
+            {h === "/" && waiting > 0 && <span className="absolute right-[calc(50%-1.35rem)] top-2 size-2.5 rounded-full border-2 border-hull bg-[#e0a63e]"><span className="sr-only">{waiting} waiting for your ok</span></span>}</Link>)}
+          <button aria-expanded={menu} aria-controls="more-pages" onClick={() => setMenu(!menu)} className={`flex flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium ${menu || BEHIND.some(([h]) => active(p, h)) ? "" : "text-on-hull-muted"}`}><Icon name={menu ? "close" : "more"} size={22} />More</button>
+        </nav>
       </div>
     </Assistant.Provider>
   );
 }
 
-function AskButton({ onClick, context, className = "" }: { onClick: () => void; context?: string; className?: string }) {
-  return <button onClick={onClick} className={`ask-navi flex min-h-9 items-center gap-2 whitespace-nowrap rounded-full border border-magenta py-0.5 pl-1.5 pr-3 text-[0.9375rem] font-semibold text-magenta-text hover:bg-magenta-tint ${className}`}><Mascot size={26} />Ask NAVI{context && <span className="font-medium"> · {context}</span>}</button>;
+function AskButton({ onClick, stacked = false }: { onClick: () => void; stacked?: boolean }) {
+  return <button onClick={onClick} style={{ ["--mark-disc" as string]: "var(--hull-magenta)" }} className={`ask-navi flex items-center rounded-md border border-[var(--hull-magenta)] font-semibold text-on-hull transition-colors hover:bg-hull-raised ${stacked ? "mb-2 w-full flex-col justify-center gap-1 px-1 py-2 text-[0.6875rem] lg:flex-row lg:gap-2.5 lg:text-[0.9375rem]" : "min-h-10 gap-2 px-3 text-[0.875rem]"}`}><NaviMark size={22} />Ask NAVI</button>;
 }
 
+/** NAVI beside the page: a column of its own when there is room, so the data stay readable, a sheet on top otherwise. */
 function Panel({ open, close, vesselName, context, question }: { open: boolean; close: () => void; vesselName?: string; context: PageContext; question: { t: string; n: number } | null }) {
   const { data: chats } = useData<ChatSummary[]>(open ? "chats" : null), id = chats?.find((c) => c.is_main)?.id;
   useEffect(() => { if (!open) return; const f = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector("dialog[open]") && close(); addEventListener("keydown", f); return () => removeEventListener("keydown", f); }, [open, close]);
   if (!open) return null;
   return (
-    <section aria-label="NAVI" className="no-print arrive fixed inset-x-0 bottom-0 z-40 flex h-[88dvh] flex-col rounded-t-2xl border border-rule-strong bg-paper shadow-[var(--lift)] sm:inset-x-auto sm:bottom-5 sm:right-5 sm:h-[min(44rem,calc(100dvh-2.5rem))] sm:w-[27rem] sm:rounded-2xl">
-      <div className="flex items-center justify-between border-b border-rule py-2 pl-4 pr-2"><span className="flex items-center gap-2 font-semibold"><Mascot size={28} />NAVI{vesselName && <span className="rounded-full bg-water px-2 py-0.5 text-[0.8125rem] font-medium">Context: {vesselName}</span>}</span><span><Link href="/" className="btn btn-quiet !min-h-9 !font-medium">Open the chat</Link><button className="btn btn-quiet !min-h-9 !px-2" onClick={close} aria-label="Close NAVI"><Icon name="close" /></button></span></div>
-      <div className="min-h-0 flex-1">{id && <ChatThread key={`${id}-${question?.n ?? 0}`} chatId={id} context={context} initial={question?.t} narrow empty={(ask) => <div className="space-y-3"><p>Ask me anything about this page.</p><div className="flex flex-wrap gap-2">{(context.vessel_id ? ["Why is it burning so much?", "How can it be improved?", "Show me the trend"] : ["What should I look at today?", "How much are we wasting?", "How is the fleet?"]).map((t) => <button key={t} className="chip" onClick={() => ask(t)}>{t}</button>)}</div></div>} />}</div>
+    <section aria-label="NAVI" className="no-print arrive fixed inset-x-0 bottom-0 z-50 flex h-[88dvh] flex-col rounded-t-xl border border-rule-strong bg-paper shadow-[var(--lift)] md:inset-y-0 md:left-auto md:right-0 md:h-auto md:w-[26rem] md:rounded-none md:border-y-0 md:border-r-0 xl:static xl:z-auto xl:shadow-none">
+      <div className="flex items-center justify-between gap-2 border-b border-rule bg-sheet py-2 pl-4 pr-2"><span className="flex min-w-0 items-center gap-2.5 font-semibold"><NaviMark size={24} />NAVI{vesselName && <span className="truncate text-[0.875rem] font-normal text-muted">Context: {vesselName}</span>}</span><span className="flex shrink-0"><Link href="/" className="btn btn-quiet btn-sm">Open the chat</Link><button className="btn btn-quiet btn-sm btn-icon" onClick={close} aria-label="Close NAVI"><Icon name="close" /></button></span></div>
+      <div className="min-h-0 flex-1">{id && <ChatThread key={`${id}-${question?.n ?? 0}`} chatId={id} context={context} initial={question?.t} narrow empty={(ask) => <div className="space-y-3"><p>Ask me anything about this page.</p><div className="flex flex-col items-start gap-2">{(context.vessel_id ? ["Why is it burning so much?", "How can it be improved?", "Show me the trend"] : ["What should I look at today?", "How much are we wasting?", "How is the fleet?"]).map((t) => <button key={t} className="chip" onClick={() => ask(t)}>{t}</button>)}</div></div>} />}</div>
     </section>
   );
 }

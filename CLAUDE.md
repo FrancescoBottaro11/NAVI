@@ -24,4 +24,5 @@ cd frontend && npx tsc --noEmit && npm run build && npm run e2e
 - A new technical number goes in `docs/SOURCES.md` with its source, or marked as an estimate.
 - Names and data of the demo vessels are invented. Never data of real vessels or people in the repository.
 - Never read or print `backend/.env`. Tests never call paid services.
-- Colours: magenta for what NAVI says, sand for "needs your ok", red-orange for waste and faults, always with a label.
+- Look and words: follow `docs/DESIGN.md`. Magenta for what NAVI says, amber for "needs your ok", red for waste and faults, green only for
+  verified gains, always with a label. Every number says if it is measured, estimated, simulated, proposed or verified.

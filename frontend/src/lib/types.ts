@@ -7,7 +7,7 @@ export type Vessel = {
   waste: Waste; waste_engine: Waste; waste_hull: Waste; fuel_t_day: number; cost_per_tonne: number; last_measurement: string | null;
   problems: { id: string; name: string; severity: string; g_kwh: number }[]; cii: Cii | null; cii_note?: string | null;
 };
-export type Totals = { vessels: number; waste: Waste; fuel_t_day: number; problems: number; saving_usd_day: number; saving_usd_so_far: number; attributed_usd_day: number; unexplained_usd_day: number };
+export type Totals = { vessels: number; waste: Waste; fuel_t_day: number; problems: number; saving_usd_day: number; saving_provisional_usd_day?: number; saving_usd_so_far: number; attributed_usd_day: number; unexplained_usd_day: number };
 export type Evidence = { key: string; name: string; delta: number; unit: string; weight: number };
 export type Diagnosis = {
   id: string; vessel_id: string; vessel: string; fault: string; name: string; cylinder: number | null; family: string; match: string; confidence: number; severity: string; status: string; g_kwh: number; cost: Waste; plain: string; why_fuel: string;
@@ -18,7 +18,7 @@ export type Measurement = { id: string; vessel_id: string; taken_at: string; sou
 export type Quantity = { key: string; name: string; unit: string; delta_unit: string; decimals: number; raw: number; iso: number; expected: number | null; delta: number | null; delta_decimals: number; status: string; explanation: string };
 export type Cylinder = { n: number } & Record<string, number | string | null>;
 export type SavingItem = { id: string; vessel_id: string; vessel: string; description: string; source: string; g_kwh: number; t_day: number; usd_day: number; since: string; t_so_far: number; usd_so_far: number; simulated: boolean; status: string; ci_95: number | null; n_before: number | null; n_after: number | null };
-export type Savings = { items: SavingItem[]; usd_day: number; usd_so_far: number; t_so_far: number };
+export type Savings = { items: SavingItem[]; usd_day: number; provisional_usd_day?: number; usd_so_far: number; t_so_far: number };
 export type VesselDetail = Vessel & {
   notes: string; aux_fuel_pct: number; lng_cycle: string; eu_share: number; sea_days_per_year: number;
   engine_card: { maker: string; model: string; cylinders: number; bore_mm: number | null; stroke_mm: number | null; mcr_kw: number; mcr_rpm: number; control: string; tc_model: string; tc_count: number; firing_order: number[]; limits: Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -28,7 +28,7 @@ export type Trend = { vessel_id: string; vessel: string; key: string; name: stri
 export type Curve = { vessel_id: string; vessel: string; key: string; name: string; unit: string; decimals: number; line: { load: number; value: number }[]; measurements: { load: number; value: number; at: string; latest: boolean }[] };
 export type Intervention = { id: string; vessel_id: string; vessel: string; diagnosis_id: string | null; title: string; description: string; priority: string; location: string; due_date: string | null; overdue: boolean; status: "todo" | "in_progress" | "done"; saving_usd_day: number | null; version: number; created_at: string; completed_at: string | null };
 export type Constraint = { key: string; name: string; unit: string; limit: number; before: number; after: number; ok?: boolean; ci_low?: number; ci_high?: number; source?: string };
-export type Chart = { axes: string[]; x: number[]; y?: number[]; sfoc: number[][] | number[]; confidence: number[][] | number[]; uncertainty?: number[][] | number[]; mode: string; advice_confidence?: number; warnings: string[]; prior_dominated?: boolean; measurements_used?: number; next_trial?: NextTrial | null };
+export type Chart = { axes: string[]; x: number[]; y?: number[]; sfoc: number[][] | number[]; confidence: number[][] | number[]; uncertainty?: number[][] | number[]; mode: string; advice_confidence?: number; warnings: string[]; prior_dominated?: boolean; measurements_used?: number; next_trial?: NextTrial | null; verification?: { status: string } };
 export type NextTrial = { number: number; moves: (Omit<Lever, "min" | "max" | "step" | "explanation" | "current"> & { from: number; to: number })[]; expected_sfoc_delta: number; uncertainty_95: number; information_gain: number; safety: number };
 export type Optimization = {
   id: string; vessel_id: string; vessel: string; load: number; status: string; baseline: Record<string, number>; recommended: Record<string, number>; adjustments: (Lever & { from: number; to: number })[]; changes: boolean;

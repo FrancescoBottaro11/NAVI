@@ -33,13 +33,13 @@ export function EngineSchematic({ cylinders, order, rpm, faults }: { cylinders: 
     return () => cancelAnimationFrame(id);
   }, [N, order, rpm, width]);
   const col = (z: string) => (zone.has(z) ? "var(--red)" : "var(--ink)"), sw = (z: string) => (zone.has(z) ? 2.6 : 1.5), tint = (z: string, other = "var(--sheet)") => (zone.has(z) ? "var(--red-tint)" : other);
-  const plain = "fill-muted font-narrow text-[13px]", label = (z: string) => (zone.has(z) ? "fill-red-text font-narrow text-[13px] font-semibold" : plain);
+  const plain = "fill-muted chart-text", label = (z: string) => (zone.has(z) ? "fill-red-text chart-text font-semibold" : plain);
   return (
     <div className="overflow-x-auto">
-      <svg viewBox={`0 0 ${width} 284`} role="img" aria-label={`Section of a ${N}-cylinder engine`} className="mx-auto block h-auto w-full" style={{ maxWidth: width * 1.35, minWidth: Math.min(width, 560) }}>
+      <svg viewBox={`0 0 ${width} 284`} role="img" aria-label={`Section of a ${N}-cylinder engine`} className="mx-auto block h-auto w-full" style={{ maxWidth: width * 0.84, minWidth: Math.min(width, 560) }}>
         <g fill="none" strokeLinejoin="round">
           {/* Exhaust gas: from the cylinders to the turbine */}
-          <path d={`M104 26H${x0 + N * pitch - 14}V46H114q-12 0 -12 12V96H78V52q0 -26 26 -26z`} fill={tint("exhaust", "var(--land)")} stroke={col("exhaust")} strokeWidth={sw("exhaust")} />
+          <path d={`M104 26H${x0 + N * pitch - 14}V46H114q-12 0 -12 12V96H78V52q0 -26 26 -26z`} fill={tint("exhaust", "var(--rule)")} stroke={col("exhaust")} strokeWidth={sw("exhaust")} />
           <path d="M62 60V14M42 60V14" stroke={col("exhaust")} strokeWidth={sw("exhaust")} />
           {/* Turbocharger */}
           <circle cx="62" cy="96" r="36" fill={tint("turbo")} stroke={col("turbo")} strokeWidth={sw("turbo")} />
@@ -47,9 +47,9 @@ export function EngineSchematic({ cylinders, order, rpm, faults }: { cylinders: 
           <path d="M26 82H8v28h18M13 84v24M19 84v24" stroke={col("filter")} strokeWidth={sw("filter")} />
           {/* Air cooler and scavenge air receiver */}
           <path d="M62 132v18" stroke="var(--ink)" strokeWidth="1.5" />
-          <rect x="32" y="150" width="60" height="40" rx="3" fill={tint("cooler", "var(--water)")} stroke={col("cooler")} strokeWidth={sw("cooler")} />
+          <rect x="32" y="150" width="60" height="40" rx="3" fill={tint("cooler", "var(--tint)")} stroke={col("cooler")} strokeWidth={sw("cooler")} />
           {[42, 52, 62, 72, 82].map((x) => <path key={x} d={`M${x} 156v28`} stroke={col("cooler")} strokeWidth="1.2" />)}
-          <path d={`M92 162H${x0 + N * pitch - 14}V178H92z`} fill="var(--water)" stroke="var(--ink)" strokeWidth="1.5" />
+          <path d={`M92 162H${x0 + N * pitch - 14}V178H92z`} fill="var(--tint)" stroke="var(--ink)" strokeWidth="1.5" />
           {/* Shaft and propeller */}
           <path d={`M${x0 - 18} ${axis}H${width - 42}`} stroke={col("shaft")} strokeWidth={zone.has("shaft") ? 6 : 4} />
           <g ref={propeller} transform={`translate(${width - 42} ${axis})`} stroke={col("propeller")} strokeWidth={sw("propeller")} fill={tint("propeller")}><path d="M0 0C-9 -14 -9 -30 0 -36 9 -30 9 -14 0 0ZM0 0C-9 14 -9 30 0 36 9 30 9 14 0 0Z" /><circle r="5" /></g>

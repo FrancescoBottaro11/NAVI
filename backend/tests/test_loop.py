@@ -6,6 +6,7 @@ import pytest
 from fastapi import HTTPException
 
 from app import clock, models
+from app.brain.plans import saved
 from app.physics.curves import ShopCurve
 from app.services import analysis, importer, mutations, noon, optimization, views
 
@@ -81,9 +82,14 @@ def test_a_saving_is_provisional_until_a_second_reading(db):
     by_hand(db, v, days_ago=3, sfoc=0.2, adjustments={"pmax": 2.0})
     s = db.query(models.Saving).filter_by(source_id=o.id).one()
     assert s.confidence_status == "provisional" and s.n_after == 1
+    account = views.savings(db, v.id)
+    assert account["provisional_usd_day"] == account["usd_day"] > 0
+    assert "no verified savings yet" in saved(account) and "provisional" in saved(account)
     first = s.ci_95_g_kwh
     by_hand(db, v, days_ago=2, sfoc=0.1, adjustments={"pmax": 2.0})
     assert s.confidence_status == "confirmed" and s.n_after == 2 and s.ci_95_g_kwh < first
+    account = views.savings(db, v.id)
+    assert account["provisional_usd_day"] == 0 and "already verified" in saved(account) and "provisional" not in saved(account)
 
 
 def test_messages_and_engine_routes(db):

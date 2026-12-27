@@ -22,8 +22,12 @@ const PATHS: Record<string, string> = {
   mail: "M3 6h18v12H3zM3 7l9 7 9-7",
   unknown: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM9.5 10a2.5 2.5 0 1 1 3.5 2.300c-.7.4-1 .8-1 1.700M12 16.500v.5",
   print: "M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
+  down: "M6 9.500l6 6 6-6",
+  sensor: "M4 16a8 8 0 0 1 16 0M12 16l3.500-5M4 20h16",
+  watch: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.500l3 1.800",
   pencil: "M4 20l1-4L16 5l3 3L8 19z",
 };
 export function Icon({ name, size = 20, className = "" }: { name: string; size?: number; className?: string }) {
-  return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 ${className}`}><path d={PATHS[name] ?? PATHS.unknown} /></svg>;
+  return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={name === "more" ? 3 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 ${className}`}><path d={PATHS[name] ?? PATHS.unknown} /></svg>;
 }

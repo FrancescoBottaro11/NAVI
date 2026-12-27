@@ -115,3 +115,26 @@ test("guided tour: five steps, each answers", async ({ page }) => {
   await expect(page.getByLabel("Message NAVI")).toBeVisible();
   await expect(tour).toHaveCount(0);
 });
+
+test("problems: choose one from the list and act on it", async ({ page }) => {
+  await quiet(page);
+  await page.goto("/problems");
+  const row = page.getByRole("button", { name: /Grecale.*Fouled hull/ });
+  await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  // One problem open at a time, with its own actions
+  await expect(page.getByText("Model confidence")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "False alarm" })).toHaveCount(1);
+  await expect(page.getByText("Clean the hull and polish the propeller.")).toBeVisible();
+});
+
+test("every page can be reached from the navigation of this screen", async ({ page }, info) => {
+  await quiet(page);
+  await page.goto("/fleet");
+  for (const [name, path] of [["Interventions", "/interventions"], ["Reports", "/reports"], ["Settings", "/settings"]]) {
+    if (info.project.name === "mobile") await page.getByRole("button", { name: "More" }).click();
+    await page.getByRole("link", { name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page.getByRole("navigation", { name: "More pages" })).toHaveCount(0);
+  }
+});
